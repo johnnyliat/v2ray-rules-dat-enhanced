@@ -1,0 +1,20 @@
+{
+  "routingItems": [
+    {
+      "domainStrategy": "IPIfNonMatch",
+      "remarks": "绕过大陆",
+      "url": "https://raw.githubusercontent.com/johnnyliat/v2ray-rules-dat-enhanced/main/v2rayN/whitelist.json"
+    },
+    {
+      "domainStrategy": "IPIfNonMatch",
+      "remarks": "全局代理",
+      "url": "https://raw.githubusercontent.com/johnnyliat/v2ray-rules-dat-enhanced/main/v2rayN/global.json"
+    },
+    {
+      "domainStrategy": "IPIfNonMatch",
+      "remarks": "仅被墙代理",
+      "url": "https://raw.githubusercontent.com/johnnyliat/v2ray-rules-dat-enhanced/main/v2rayN/blacklist.json"
+    }
+  ],
+  "version": "CNv1"
+}

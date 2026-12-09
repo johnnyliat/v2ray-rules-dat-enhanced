@@ -1,0 +1,137 @@
+[
+  {
+    "outboundTag": "block",
+    "enabled": true,
+    "remarks": "广告拦截",
+    "domain": [
+      "geosite:category-ads-all"
+    ]
+  },
+  {
+    "outboundTag": "block",
+    "enabled": true,
+    "remarks": "阻断UDP443禁QUIC",
+    "port": "443",
+    "network": "udp"
+  },
+  {
+    "outboundTag": "direct",
+    "enabled": true,
+    "remarks": "局域网IP直连",
+    "ip": [
+      "geoip:private"
+    ]
+  },
+  {
+    "outboundTag": "direct",
+    "enabled": true,
+    "remarks": "局域网域名直连",
+    "domain": [
+      "geosite:private"
+    ]
+  },
+  {
+    "outboundTag": "direct",
+    "enabled": true,
+    "remarks": "手动直连",
+    "domain": [
+      "domain:taobao.com",
+      "domain:linuxdo.org",
+      "domain:miuirom.org",
+      "geosite:ifast",
+      "domain:nxonearth.com",
+      "domain:bestcf.fxxk.dedyn.io"
+    ]
+  },
+  {
+    "outboundTag": "proxy",
+    "enabled": true,
+    "remarks": "手动代理",
+    "domain": [
+      "domain:skk.moe",
+      "domain:ip.cn",
+      "geosite:meta",
+      "geosite:binance",
+      "domain:chatnode.nf.video",
+      "domain:nn.ci"
+    ]
+  },
+  {
+    "outboundTag": "direct",
+    "enabled": true,
+    "remarks": "中国公共DNS IP直连",
+    "ip": [
+      "223.5.5.5",
+      "223.6.6.6",
+      "2400:3200::1",
+      "2400:3200:baba::1",
+      "119.29.29.29",
+      "1.12.12.12",
+      "120.53.53.53",
+      "2402:4e00::",
+      "2402:4e00:1::",
+      "180.76.76.76"
+    ]
+  },
+  {
+    "outboundTag": "direct",
+    "enabled": true,
+    "remarks": "中国公共DNS直连",
+    "domain": [
+      "domain:alidns.com",
+      "domain:doh.pub",
+      "domain:dot.pub",
+      "domain:360.cn",
+      "domain:onedns.net"
+    ]
+  },
+  {
+    "outboundTag": "direct",
+    "enabled": true,
+    "remarks": "国内域名直连",
+    "domain": [
+      "geosite:cn"
+    ]
+  },
+  {
+    "outboundTag": "direct",
+    "enabled": true,
+    "remarks": ".cn域名直连",
+    "domain": [
+      "geosite:tld-cn"
+    ]
+  },
+  {
+    "outboundTag": "direct",
+    "enabled": true,
+    "remarks": "Apple/Google中国节点直连",
+    "domain": [
+      "geosite:apple-cn",
+      "geosite:google-cn"
+    ]
+  },
+  {
+    "outboundTag": "proxy",
+    "enabled": true,
+    "remarks": "境外域名代理",
+    "domain": [
+      "geosite:google",
+      "geosite:geolocation-!cn"
+    ]
+  },
+  {
+    "outboundTag": "direct",
+    "enabled": true,
+    "remarks": "国内IP直连（IPIfNonMatch探测第二轮）",
+    "ip": [
+      "geoip:cn"
+    ]
+  },
+  {
+    "outboundTag": "proxy",
+    "enabled": true,
+    "remarks": "其余全部代理",
+    "port": "0-65535",
+    "network": "tcp,udp"
+  }
+]
