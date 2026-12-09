@@ -10,7 +10,7 @@
 ## 分流与 DNS 路径
 
 ```mermaid
-flowchart TD
+flowchart LR
     A["应用请求域名"] --> B{"命中已有规则？"}
     B -->|"拦截"| C["广告 / UDP 443：拒绝连接"]
     B -->|"直连"| D["国内 DNS / 直连"]
@@ -148,17 +148,17 @@ https://raw.githubusercontent.com/johnnyliat/v2ray-rules-dat-enhanced/main/v2ray
 | 路由模板 | 否，只负责导入；模板版本升了要手动再点一次「一键导入规则集」 |
 
 ```mermaid
-flowchart TD
-    A[上游 Loyalsoldier v2ray-rules-dat] --> B[下载 dat + SHA256 校验]
-    B --> C[重新生成路由 JSON]
-    C --> D{上游哈希与 build_hash<br/>与上一版比对}
-    D -->|都没变| E[跳过发布，保留上一版]
-    D -->|有变化| F[转 sing-box SRS]
-    F --> G[真实核心检查<br/>Xray run -test / sing-box check]
-    G --> H[先推 release 分支<br/>验 manifest 一致]
-    H --> I[通过才发 Release]
-    I --> J[只保留最近 10 个 Release]
-    J --> K[Release 成功后<br/>提交路由 JSON 与报告回 main]
+flowchart LR
+    A["上游<br/>Loyalsoldier<br/>v2ray-rules-dat"] --> B["下载 dat<br/>SHA256 校验"]
+    B --> C["重新生成<br/>路由 JSON"]
+    C --> D{"哈希比对<br/>与上一版"}
+    D -->|都没变| E["跳过发布"]
+    D -->|有变化| F["转 sing-box<br/>SRS"]
+    F --> G["真实核心检查<br/>Xray / sing-box"]
+    G --> H["先推 release 分支<br/>验 manifest 一致"]
+    H --> I["通过才发<br/>Release"]
+    I --> J["只保留最近<br/>10 个 Release"]
+    J --> K["Release 成功后<br/>提交路由 JSON<br/>与报告回 main"]
 ```
 
 构建检查包括上游 dat 的 SHA256 校验、sing-box 包的 SHA256 校验、Xray 官方 `.dgst` 校验、三套路由的真实核心配置检查与锚点、分类守卫；任一检查失败即不发布。分类守卫按实质算：丢失的域名被新版其他分类承接的不算丢，真正无人承接的超 10 条才失败；任一使用中分类条目数为 0 即失败。
