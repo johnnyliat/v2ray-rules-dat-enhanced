@@ -1,6 +1,8 @@
 # 每周健康检查：全部公开地址可达、全部 v2rayN JSON 合法、
 # 最新 Release 与 release 分支的 manifest 版本一致。
 # 只检查，不改文件；失败时在 Actions 里可见，不自动改仓库。
+# Actions 全部 pin 到 commit SHA（见下面 uses 行的 # vX.Y 注释），
+# 以后升级 Action 要手动换 SHA。
 name: health
 
 on:
@@ -16,7 +18,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout this repo
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
 
       - name: Check JSON files are valid
         run: |
