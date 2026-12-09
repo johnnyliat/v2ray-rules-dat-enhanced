@@ -1,0 +1,99 @@
+# 每日同步上游 loyalsoldier/v2ray-rules-dat，镜像 geoip.dat / geosite.dat，
+# 转 sing-box .srs，发布 Release 并推送 release 分支。
+# 不从零重建 dat，不做 CDN 刷新（只走 GitHub Raw，见 README）。
+name: build
+
+on:
+  schedule:
+    - cron: "7 1 * * *" # 每天北京时间 09:07
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Set variables
+        run: |
+          echo "TAG_NAME=$(date -u +%Y%m%d%H%M)" >> "$GITHUB_ENV"
+          echo "RELEASE_NAME=Released on $(date -u +%Y%m%d%H%M)" >> "$GITHUB_ENV"
+        shell: bash
+
+      - name: Checkout this repo
+        uses: actions/checkout@v4
+
+      - name: Checkout runetfreedom/geodat2srs
+        uses: actions/checkout@v4
+        with:
+          repository: runetfreedom/geodat2srs
+          path: geodat2srs
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: ./geodat2srs/go.mod
+
+      - name: Download upstream dat files
+        run: |
+          mkdir -p ./publish
+          curl --fail --retry 3 -sSL https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geoip.dat -o ./publish/geoip.dat
+          curl --fail --retry 3 -sSL https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geoip.dat.sha256sum -o ./publish/geoip.dat.sha256sum
+          curl --fail --retry 3 -sSL https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geosite.dat -o ./publish/geosite.dat
+          curl --fail --retry 3 -sSL https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geosite.dat.sha256sum -o ./publish/geosite.dat.sha256sum
+        shell: bash
+
+      - name: Verify sha256
+        run: |
+          cd ./publish || exit 1
+          sha256sum -c geoip.dat.sha256sum
+          sha256sum -c geosite.dat.sha256sum
+        shell: bash
+
+      - name: Generate sing-box srs
+        run: |
+          go build -C geodat2srs ./
+          ./geodat2srs/geodat2srs geoip -i ./publish/geoip.dat -o ./tmp/sing-box/rule-set-geoip/ --prefix "geoip-"
+          ./geodat2srs/geodat2srs geosite -i ./publish/geosite.dat -o ./tmp/sing-box/rule-set-geosite/ --prefix "geosite-"
+          ls ./tmp/sing-box/rule-set-geoip/ | head -5
+          ls ./tmp/sing-box/rule-set-geosite/ | head -5
+          test -f ./tmp/sing-box/rule-set-geoip/geoip-cn.srs
+          test -f ./tmp/sing-box/rule-set-geosite/geosite-cn.srs
+          test -f './tmp/sing-box/rule-set-geosite/geosite-geolocation-!cn.srs'
+        shell: bash
+
+      - name: Build routing JSON and verify
+        run: |
+          python3 scripts/build_routing.py
+          git diff --exit-code -- v2rayN/whitelist.json v2rayN/global.json v2rayN/blacklist.json
+          for f in v2rayN/*.json; do python3 -m json.tool "$f" > /dev/null || exit 1; done
+        shell: bash
+
+      - name: Create Release
+        run: |
+          cd ./tmp/sing-box || exit 1
+          zip -r ../../publish/sing-box.zip ./*
+          cd ../.. || exit 1
+          gh release create "$TAG_NAME" --title "$RELEASE_NAME" \
+            ./publish/geoip.dat ./publish/geosite.dat \
+            ./publish/geoip.dat.sha256sum ./publish/geosite.dat.sha256sum \
+            ./publish/sing-box.zip
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Git push assets to "release" branch
+        run: |
+          rm -rf ./publish/sing-box.zip
+          mv ./tmp/sing-box ./publish/sing-box
+          cd publish || exit 1
+          git init
+          git config --local user.name "github-actions[bot]"
+          git config --local user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b release
+          git add .
+          git commit -m "${{ env.RELEASE_NAME }}"
+          git remote add origin "https://${{ github.actor }}:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}"
+          git push -f -u origin release
+        shell: bash

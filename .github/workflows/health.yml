@@ -1,0 +1,45 @@
+# 每周健康检查：全部公开地址可达、全部 v2rayN JSON 合法。
+# 只检查，不改文件；失败时在 Actions 里可见，不自动改仓库。
+name: health
+
+on:
+  schedule:
+    - cron: "0 2 * * 1" # 每周一北京时间 10:00
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  health:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout this repo
+        uses: actions/checkout@v4
+
+      - name: Check JSON files are valid
+        run: |
+          for f in v2rayN/*.json; do python3 -m json.tool "$f" > /dev/null || exit 1; echo "OK $f"; done
+        shell: bash
+
+      - name: Check public URLs are reachable
+        run: |
+          for u in \
+            "https://github.com/johnnyliat/v2ray-rules-dat-enhanced/releases/latest/download/geoip.dat" \
+            "https://github.com/johnnyliat/v2ray-rules-dat-enhanced/releases/latest/download/geosite.dat" \
+            "https://raw.githubusercontent.com/johnnyliat/v2ray-rules-dat-enhanced/main/v2rayN/template.json" \
+            "https://raw.githubusercontent.com/johnnyliat/v2ray-rules-dat-enhanced/main/v2rayN/whitelist.json" \
+            "https://raw.githubusercontent.com/johnnyliat/v2ray-rules-dat-enhanced/main/v2rayN/global.json" \
+            "https://raw.githubusercontent.com/johnnyliat/v2ray-rules-dat-enhanced/main/v2rayN/blacklist.json" \
+            "https://raw.githubusercontent.com/johnnyliat/v2ray-rules-dat-enhanced/main/v2rayN/v2ray.json" \
+            "https://raw.githubusercontent.com/johnnyliat/v2ray-rules-dat-enhanced/main/v2rayN/sing_box.json" \
+            "https://raw.githubusercontent.com/johnnyliat/v2ray-rules-dat-enhanced/main/v2rayN/dns_v2ray_normal.json" \
+            "https://raw.githubusercontent.com/johnnyliat/v2ray-rules-dat-enhanced/main/v2rayN/dns_singbox_normal.json" \
+            "https://raw.githubusercontent.com/johnnyliat/v2ray-rules-dat-enhanced/main/v2rayN/tun_singbox_dns.json" \
+            "https://raw.githubusercontent.com/johnnyliat/v2ray-rules-dat-enhanced/release/sing-box/rule-set-geoip/geoip-cn.srs" \
+            "https://raw.githubusercontent.com/johnnyliat/v2ray-rules-dat-enhanced/release/sing-box/rule-set-geosite/geosite-cn.srs" \
+          ; do
+            curl --fail --retry 3 -sSL -o /dev/null "$u" || { echo "FAIL $u"; exit 1; }
+            echo "OK $u"
+          done
+        shell: bash
