@@ -1,4 +1,4 @@
-<h1 align="center">v2rayN 增强规则 · 国内外分流与 DNS 模板</h1>
+<h1 align="center">v2rayN 增强规则 · 国内外分流</h1>
 
 <p align="center">
   <a href="https://github.com/johnnyliat/v2ray-rules-dat-enhanced/actions/workflows/build.yml"><img alt="每日构建" src="https://github.com/johnnyliat/v2ray-rules-dat-enhanced/actions/workflows/build.yml/badge.svg"></a>
