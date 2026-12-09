@@ -5,13 +5,27 @@
   <a href="https://github.com/johnnyliat/v2ray-rules-dat-enhanced/actions/workflows/health.yml"><img alt="每周健康检查" src="https://github.com/johnnyliat/v2ray-rules-dat-enhanced/actions/workflows/health.yml/badge.svg"></a>
 </p>
 
-<p align="center">一个仓库同时提供 Geo 数据、sing-box 规则集与路由模板：国内域名直连，境外域名代理；没收录的域名走到 IP 规则时才解析，按解析出的 IP 再判一次直连或代理。Xray 和 sing-box 共用同一套规则。</p>
+<p align="center">一个仓库同时提供 Geo 数据、sing-box 规则集与路由模板：国内域名直连，境外域名代理；未知域名走到 IP 规则时才解析，按解析出的 IP 再判一次直连或代理。Xray 和 sing-box 双内核共用同一套规则。</p>
+
+## 分流与 DNS 路径
+
+```mermaid
+flowchart TD
+    A["应用请求域名"] --> B{"命中已有规则？"}
+    B -->|"拦截"| C["广告 / UDP 443：拒绝连接"]
+    B -->|"直连"| D["国内 DNS / 直连"]
+    B -->|"代理"| E["代理连接，目标解析由代理链路处理"]
+    B -->|"未命中"| F["经代理访问境外 DoH，取 IP"]
+    F --> G{"GEOIP 判断"}
+    G -->|"中国 IP"| D
+    G -->|"其他"| E
+```
 
 ## 特点
 
 - **三个地址填一次就能用**：Geo 文件、sing-box 规则集、路由模板都从这一个仓库拉取。
 - **每天跟上游同步**：Geo 数据取自 Loyalsoldier/v2ray-rules-dat，它本身就是 MaxMind、IPIP、v2fly、felixonmars、gfwlist 等多家来源融合后的结果；上游有变化才发新版，没变化就跳过。
-- **发布前先检查**：用真实的 Xray 和 sing-box 核心验配置，锚点、分流、分类数量都对上才发布。
+- **发布前先检查**：用真实的 Xray 和 sing-box 核心验配置，三套路由各验，锚点、分流、分类数量都对上才发布。
 - **双内核同一份数据**：同时提供 `.dat` 和 `.srs`，Xray 与 sing-box 不用换仓库。
 
 ## 选择版本
@@ -32,7 +46,7 @@ Geo 文件来源：
 https://github.com/johnnyliat/v2ray-rules-dat-enhanced/releases/latest/download/{0}.dat
 ```
 
-`{0}` 是 `geoip` 或 `geosite`，从最新 Release 下载。
+`{0}` 是 `geoip` 或 `geosite`，从最新 Release 下载 `geoip.dat` / `geosite.dat`。
 
 sing-box ruleset 文件来源：
 
@@ -48,46 +62,24 @@ https://raw.githubusercontent.com/johnnyliat/v2ray-rules-dat-enhanced/release/si
 https://raw.githubusercontent.com/johnnyliat/v2ray-rules-dat-enhanced/main/v2rayN/template.json
 ```
 
+路由模板版本号随路由规则升版（当前 `CNv4`）。
+
 ## 使用步骤
 
 1. 按上面三个框填好地址，分别点更新；把「自动更新 Geo 文件的间隔」设为 `24`（小时）。
-2. 打开「路由设置」，点「一键导入规则集」，会多出三套路由：`CNv4-绕过大陆`、`CNv4-全局代理`、`CNv4-仅被墙代理`。日常选绕过大陆。
+2. 打开「路由设置」，点「一键导入规则集」，会多出三套路由：`CNv4-绕过大陆`、`CNv4-全局代理`、`CNv4-仅被墙代理`；日常选绕过大陆。
 3. 路由设置顶部的「域名解析策略」：绕过大陆用 `IPOnDemand`；全局代理与仅被墙代理用 `AsIs`。
 4. DNS 用简易 DNS（默认），不用启用自定义 DNS。
 5. 内核用 Xray 时走 `geoip.dat` / `geosite.dat`；开 TUN 用 sing-box 时走 `.srs`，以后切到 sing-box 也不用换仓库。
 6. 选好节点，打开连接开关；开 TUN 时在 v2rayN 里启用 TUN 模式。
 
-## 规则优先级
-
-规则先命中先执行。白名单「绕过大陆」共 14 条，域名规则在前、IP 规则在后：能由域名规则判定的连接不再解析；直接访问 IP 时前面的域名规则全跳过，IP 规则照样命中。
-
-| 优先级 | 动作 | 规则 |
-|---:|---|---|
-| 1 | 拦截 | `geosite:category-ads-all`（广告拦截） |
-| 2 | 拦截 | UDP 443（禁 QUIC） |
-| 3 | 直连 | 局域网域名 `geosite:private` |
-| 4 | 直连 | 手动直连（`custom-direct.txt`，13 条） |
-| 5 | 代理 | 手动代理（`custom-proxy.txt`，6 条） |
-| 6 | 直连 | 中国公共 DNS 域名（`alidns.com`、`doh.pub`、`dot.pub`、`360.cn`、`onedns.net`） |
-| 7 | 直连 | `geosite:cn`（国内域名） |
-| 8 | 直连 | `geosite:tld-cn`（`.cn` 域名） |
-| 9 | 直连 | `geosite:apple-cn`、`geosite:google-cn`（排在境外代理前面） |
-| 10 | 代理 | `geosite:google`、`geosite:geolocation-!cn`（境外域名） |
-| 11 | 直连 | 局域网 IP `geoip:private` |
-| 12 | 直连 | 中国公共 DNS 的 IP（35 个） |
-| 13 | 直连 | `geoip:cn`（未知域名解析后按 IP 判断） |
-| 14 | 代理 | 其余全部（端口 `0-65535`） |
-
-另两套路由：
-
-| 规则集 | 内容 |
-|---|---|
-| 全局代理（4 条） | 广告拦截、局域网域名直连、局域网 IP 直连，其余全部代理 |
-| 仅被墙代理（12 条） | `bittorrent` 直连、广告拦截、`api.ip.sb` 代理、Google 相关域名代理、阻断 UDP 443、局域网直连、境外公共 DNS 的 IP 与域名代理、`geoip:facebook` / `fastly` / `google` / `netflix` / `telegram` / `twitter` 代理、`geosite:gfw` 与 `geosite:greatfire` 代理，其余全部直连 |
-
 ## DNS 与测漏
 
-默认用简易 DNS：就是 v2rayN「DNS 设置」窗口里的「DNS 基础设置」那一页（直连 DNS、远程 DNS、Bootstrap DNS），填好就行，v2rayN 会自动生成核心的 DNS 配置。它按当前路由规则自动分流，直连规则里的域名用国内 DNS 解析，代理规则里的域名用远程 DNS 经代理查询。仓库里的五个 DNS 文件是给「v2ray 自定义 DNS」「sing-box 自定义 DNS」两个标签页手动粘贴备用的，默认用不到。
+代理连接走了 VPS，不代表分流前的域名查询也走了 VPS：未命中域名规则的请求要靠 IP 规则判定，判定前须先解析域名；这一步若用本地 DNS，即使最后走代理，查询也已发给本地解析器。
+
+默认用简易 DNS：就是 v2rayN「DNS 设置」窗口里的「DNS 基础设置」那一页（直连 DNS、远程 DNS、Bootstrap DNS），填好就行，v2rayN 会自动生成核心的 DNS 配置。它按当前路由规则自动分流：直连规则里的域名用国内 DNS 解析，代理规则里的域名用远程 DNS 经代理查询；兜底是代理时，未知域名也走远程 DNS。
+
+仓库里的五个 DNS 文件（`v2ray.json`、`sing_box.json`、`dns_v2ray_normal.json`、`dns_singbox_normal.json`、`tun_singbox_dns.json`）是给「v2ray 自定义 DNS」「sing-box 自定义 DNS」两个标签页手动粘贴备用的，分流逻辑与简易 DNS 一致，默认用不到。
 
 ### DNS 泄漏检测
 
@@ -99,19 +91,45 @@ https://raw.githubusercontent.com/johnnyliat/v2ray-rules-dat-enhanced/main/v2ray
 | ipleak.net | https://ipleak.net |
 | DNS Leak Test | https://www.dnsleaktest.com |
 
-通过标准：三个站列出的 DNS 服务器里不应出现本地运营商或路由器地址；服务器分属多个国家属正常（任播就近回答），只要没有出现你自己所在的国家。三个站结果一致，说明测试查询走了预期路径；但这只能证明测试查询，不能证明每个代理目标都由 VPS 解析。
+**通过标准**：以没有泄露到本机网络为准。三个站列出的 DNS 服务器应为远程 DNS 提供商或国内 DNS，不应出现本地运营商、路由器地址；服务器分属多个国家属正常（任播就近回答），只要没有出现你自己所在的国家。三个站结果一致，说明测试查询走了预期路径；但这只能证明测试查询，不能证明每个代理目标都由 VPS 解析。
 
-浏览器的“安全 DNS（DoH）”建议关掉，不然浏览器会自己查 DNS，不经过 v2rayN。
+## 规则优先级
+
+规则先命中先执行。白名单「绕过大陆」共 14 条，域名规则在前、IP 规则在后：走到 IP 规则时才解析域名，能由域名规则判定的连接不再解析；直接访问 IP 时前面的域名规则全跳过，IP 规则照样命中。
+
+| 优先级 | 动作 | 规则 |
+|---:|---|---|
+| 1 | 拦截 | `geosite:category-ads-all`（广告拦截） |
+| 2 | 拦截 | UDP 443（禁 QUIC） |
+| 3 | 直连 | 局域网域名 `geosite:private` |
+| 4 | 直连 | 手动直连（`custom-direct.txt`，13 条） |
+| 5 | 代理 | 手动代理（`custom-proxy.txt`，6 条） |
+| 6 | 直连 | 中国公共 DNS 域名（`domain:alidns.com`、`domain:doh.pub`、`domain:dot.pub`、`domain:360.cn`、`domain:onedns.net`，共 5 个） |
+| 7 | 直连 | `geosite:cn`（国内域名直连） |
+| 8 | 直连 | `geosite:tld-cn`（`.cn` 域名直连） |
+| 9 | 直连 | `geosite:apple-cn`、`geosite:google-cn`（排在境外代理前面） |
+| 10 | 代理 | `geosite:google`、`geosite:geolocation-!cn`（境外域名代理） |
+| 11 | 直连 | 局域网 IP `geoip:private` |
+| 12 | 直连 | 中国公共 DNS 的 IP（`223.5.5.5` 等 35 个，按 v2rayN 官方 V4 白名单原文） |
+| 13 | 直连 | `geoip:cn`（未知域名解析后按 IP 判断） |
+| 14 | 代理 | 其余全部（端口 `0-65535`） |
+
+另两套路由：
+
+| 规则集 | 内容 |
+|---|---|
+| 全局代理（4 条） | 广告拦截、局域网域名直连、局域网 IP 直连，其余全部代理 |
+| 仅被墙代理（12 条） | `bittorrent` 直连、广告拦截、`api.ip.sb` 代理、`domain:googleapis.cn` 与 `domain:gstatic.com` 代理、阻断 UDP 443、局域网 IP 与局域网域名直连、境外公共 DNS 的 IP（60 个）与域名（8 个）代理、`geoip:facebook` / `geoip:fastly` / `geoip:google` / `geoip:netflix` / `geoip:telegram` / `geoip:twitter` 代理、`geosite:gfw` 与 `geosite:greatfire` 代理，其余全部直连 |
 
 ## 自动更新与检查
+
+[`build.yml`](.github/workflows/build.yml) 每天**北京时间 09:07** 计划执行，支持手动触发，也在 `custom-*.txt`、`scripts/**`、`v2rayN/**` 或工作流本身推送到 main 时触发；GitHub Actions 定时任务可能延后。同一时间只跑一个构建。
 
 | 来源 | 是否自动更新 |
 |---|---|
 | Geo 文件 | 是，设好 24 小时间隔后 v2rayN 定时更新 |
 | sing-box SRS | 是，随 Geo 一起更新 |
 | 路由模板 | 否，只负责导入；模板版本升了要手动再点一次「一键导入规则集」 |
-
-[`build.yml`](.github/workflows/build.yml) 每天**北京时间 09:07** 计划执行，也支持手动触发；同一时间只跑一个构建。流程：
 
 ```mermaid
 flowchart TD
@@ -124,27 +142,42 @@ flowchart TD
     G --> H[先推 release 分支<br/>验 manifest 一致]
     H --> I[通过才发 Release]
     I --> J[只保留最近 10 个 Release]
+    J --> K[Release 成功后<br/>提交路由 JSON 与报告回 main]
 ```
 
-构建检查包括上游 dat 的 SHA256 校验、Xray 官方 `.dgst` 校验、真实核心配置检查、路由锚点与分类数量守卫；任一检查失败即不发布。每月另有一次 keep-alive，防止 GitHub 在仓库 60 天无活动后停用定时任务；每周一另有健康检查（[`health.yml`](.github/workflows/health.yml)，北京时间 10:00），用独立验证器只读线上已发布产物重新核对。
+构建检查包括上游 dat 的 SHA256 校验、sing-box 包的 SHA256 校验、Xray 官方 `.dgst` 校验、三套路由的真实核心配置检查与锚点、分类守卫；任一检查失败即不发布。分类守卫按实质算：丢失的域名被新版其他分类承接的不算丢，真正无人承接的超 10 条才失败；任一使用中分类条目数为 0 即失败。
+
+`manifest.json` 记录上游 dat 的 SHA256、构建指纹（含路由、DNS、脚本与测试文件）、上游 Release tag 与交叉验证来源版本；上游哈希与构建指纹都没变才跳过发布。每月另有一次 keep-alive，防止 GitHub 在仓库 60 天无活动后停用定时任务；每周一另有健康检查（[`health.yml`](.github/workflows/health.yml)，北京时间 10:00），用独立验证器只读线上已发布产物重新核对。
+
+### 更新边界
+
+- **路由模板没有自动重新导入机制**：手动规则或路由结构变了（模板版本号升了）才需要重新导入一次。导入是追加不是覆盖，「一键导入规则集」每点一次就多一套，同版本也不会跳过；导入新版后在路由设置里删掉旧版本的路由项。模板版本号随路由规则升版（当前 `CNv4`）。
+- 简易 DNS 是默认；仓库里的五个 DNS 文件只是手动粘贴备份，没有第四个来源框。
+
+### 交叉验证
 
 每次构建还做一次上游交叉验证（三张外部国内域名表对照 `geosite:cn` / `tld-cn`），缺口只报告、不自动采纳，详情见 [`crosscheck-report.md`](crosscheck-report.md)。构建依赖的全部上游地址见 [`sources.txt`](sources.txt)。
 
+版本升级：Xray、sing-box、geodat2srs 的版本号写死在 [`build.yml`](.github/workflows/build.yml) 开头的 `env` 值，升级就是改值推送，同时改 `sources.txt` 里对应的地址；CI 用新版内核重跑全部检查，通过才发布。
+
 ## 使用边界
 
-- **未知域名是近似判断**：按解析出的 IP 判直连或代理，CDN、DNS 出口与 IP 归属都会影响结果，个别网站用自定义规则修正。
-- **代理断开不会自动直连**：已命中直连规则的不受影响，未知域名可能打不开。
-- **系统与浏览器自带 DoH 有各自路径**：客户端配置不能单独约束全部行为，见 DNS 一节。
-- **sing-box 的条件**：模板里不写 `domainStrategy4Singbox` 字段；sing-box 下未知域名按 IP 分流，要求 v2rayN 全局「域名解析策略」设为 `IPOnDemand`，设为 `AsIs` 时 `geoip:cn` 判断失效。
+本项目侧重**降低不必要的 DNS 暴露与误分流**，不宣称零泄漏或零误判：
+
+- **未知域名**：通过代理 DoH 得到用于 `geoip:cn` 判断的 IP，不保证直连时一定重新走国内 DNS，也不保证代理时一定进行第二次 VPS DNS 查询。
+- **CDN 与地理判断**：境外 DoH 取得的 IP 不一定是国内网络延迟最低的 CDN；中国 IP 不一定代表中国服务，反之亦然；以实际命中规则为准。
+- **代理断开**：代理完全不可用时，未知域名可能打不开；已命中直连规则的不受影响。当前配置没有承诺所有失败都自动切换出口。
+- **系统与浏览器自带 DoH**：代理节点域名的解析、客户端自带 DoH、App 自行发起的 DNS、Private Relay 等有各自路径；客户端配置不能单独约束全部行为。
+- **sing-box 的条件**：模板里不再写 `domainStrategy4Singbox` 字段；sing-box 下未知域名按 IP 分流的条件是 v2rayN 全局「域名解析策略」设为 `IPOnDemand`（绕过大陆预设本身的 `domainStrategy` 已是 `IPOnDemand`）；全局设为 `AsIs` 时 sing-box 不解析域名，`geoip:cn` 判断失效。
 
 ## 文件说明
 
 | 文件 | 用途 |
 |---|---|
-| `v2rayN/template.json` | 路由规则集索引（绕过大陆 / 全局代理 / 仅被墙代理，由脚本生成） |
+| `v2rayN/template.json` | 路由规则集索引（绕过大陆 / 全局代理 / 仅被墙代理，版本随路由规则升版，由脚本生成） |
 | `v2rayN/whitelist.json`、`global.json`、`blacklist.json` | 三套路由规则（由脚本生成，不要手改） |
 | `v2rayN/v2ray.json`、`sing_box.json`、`dns_v2ray_normal.json`、`dns_singbox_normal.json`、`tun_singbox_dns.json` | DNS 模板（手动粘贴备用，默认走简易 DNS） |
-| `custom-direct.txt`、`custom-proxy.txt`、`custom-block.txt` | 手动规则源头 |
+| `custom-direct.txt`、`custom-proxy.txt`、`custom-block.txt` | 手动规则源头（`custom-block.txt` 目前为空） |
 | `sources.txt` | 构建依赖的全部上游地址清单，缺失即构建失败 |
 | `scripts/` | 生成与校验脚本（路由生成、真实核心检查、锚点、分类守卫、独立验证器） |
 | `crosscheck-report.md` | 交叉验证报告（每次构建重新生成） |
