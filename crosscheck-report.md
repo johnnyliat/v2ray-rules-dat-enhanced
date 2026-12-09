@@ -1,6 +1,6 @@
 # 上游交叉验证报告
 
-生成时间：2026-12-09 12:51 UTC；geosite.dat SHA256：`7f441a0edfc9cf126049973176781ca34ca545658dc7b937d6663bbb155e11e9`。
+生成时间：2026-12-09 16:02 UTC；geosite.dat SHA256：`7f441a0edfc9cf126049973176781ca34ca545658dc7b937d6663bbb155e11e9`。
 三张外部国内域名表对照 Loyalsoldier `geosite:cn` / `tld-cn`：
 在外部表里、但上游没覆盖的叫缺口。**缺口只报告、不自动采纳**，
 是否加进 `custom-direct.txt` 由 li 定。
@@ -85,6 +85,13 @@
 | geosite:ifast | 分类条目 | 上游分类存在 |  |
 | domain:nxonearth.com | 域名条目 | 上游无收录 | 上游两边都没收录，手动规则是唯一判定 |
 | domain:bestcf.fxxk.dedyn.io | 域名条目 | 上游无收录 | 上游两边都没收录，手动规则是唯一判定 |
+| domain:chaipip.com | 域名条目 | 上游无收录 | 上游两边都没收录，手动规则是唯一判定 |
+| domain:lizhi.io | 域名条目 | 上游无收录 | 上游两边都没收录，手动规则是唯一判定 |
+| domain:longbridgehk.com | 域名条目 | 与上游相反 | 上游 geolocation-!cn 走代理，手动规则翻为直连 |
+| domain:chinaplay.store | 域名条目 | 上游无收录 | 上游两边都没收录，手动规则是唯一判定 |
+| domain:letitfly.me | 域名条目 | 上游无收录 | 上游两边都没收录，手动规则是唯一判定 |
+| domain:galaxymacau.com | 域名条目 | 上游无收录 | 上游两边都没收录，手动规则是唯一判定 |
+| domain:lebo.top | 域名条目 | 上游无收录 | 上游两边都没收录，手动规则是唯一判定 |
 | domain:skk.moe | 域名条目 | 上游无收录 | 上游两边都没收录，手动规则是唯一判定 |
 | domain:ip.cn | 域名条目 | 与上游相反 | 上游 geosite:cn / tld-cn 走直连，手动规则翻为代理 |
 | geosite:meta | 分类条目 | 上游分类存在 |  |
