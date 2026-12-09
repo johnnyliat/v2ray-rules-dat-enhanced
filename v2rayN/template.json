@@ -2,19 +2,25 @@
   "routingItems": [
     {
       "domainStrategy": "IPOnDemand",
+      "domainStrategy4Singbox": "IPOnDemand",
+      "finalOutboundTag": "proxy",
       "remarks": "绕过大陆",
       "url": "https://raw.githubusercontent.com/johnnyliat/v2ray-rules-dat-enhanced/main/v2rayN/whitelist.json"
     },
     {
-      "domainStrategy": "IPOnDemand",
+      "domainStrategy": "AsIs",
+      "domainStrategy4Singbox": "AsIs",
+      "finalOutboundTag": "proxy",
       "remarks": "全局代理",
       "url": "https://raw.githubusercontent.com/johnnyliat/v2ray-rules-dat-enhanced/main/v2rayN/global.json"
     },
     {
-      "domainStrategy": "IPOnDemand",
+      "domainStrategy": "AsIs",
+      "domainStrategy4Singbox": "AsIs",
+      "finalOutboundTag": "direct",
       "remarks": "仅被墙代理",
       "url": "https://raw.githubusercontent.com/johnnyliat/v2ray-rules-dat-enhanced/main/v2rayN/blacklist.json"
     }
   ],
-  "version": "CNv1"
+  "version": "CNv2"
 }

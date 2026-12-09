@@ -17,10 +17,18 @@
   -> 13 国内 IP 直连（IPOnDemand：走到 IP 规则时才解析）
   -> 14 其余全部代理
 
-  注意：不要改回 IPIfNonMatch。2026-12-09 已实测证伪：IPIfNonMatch
-  配最后一条无条件兜底时第一轮就命中，geoip:cn 成死规则
-  （自造未收录域名指向国内 IP 被误判代理）；除非去掉兜底规则重构，
-  否则不要再回头测它。
+  注意：不要轻易改回 IPIfNonMatch。2026-12-09 实测证伪的是“原生 Xray
+  配置 + 最后一条无条件兜底”这个组合：IPIfNonMatch 下兜底在第一轮就
+  命中，geoip:cn 成死规则（自造未收录域名指向国内 IP 被误判代理）。
+  但 v2rayN 导入时会把兜底规则归一化成 FinalOutboundTag，IPIfNonMatch
+  下兜底变 ip 0.0.0.0/0，所以在 v2rayN 生成的配置里它可能成立；
+  切换与否等 Linux 实机看生成的配置再定，不要只凭这次实测就下结论。
+
+模板版本规则：v2rayN 导入路由模板时，同版本前缀已存在就直接跳过、
+  导入后 Url 被清空、再导是追加不是覆盖。所以 TEMPLATE_VERSION
+  每次改路由规则必须升一版（当前 CNv2），否则客户端收不到改动；
+  改手动规则后要在 v2rayN 里重新导入一次，并删掉旧版本
+  （如 CNv1-绕过大陆）的路由项。
 
 校验（任一项失败即退出非零，CI 构建随之失败）：
   - 手动规则在 whitelist.json 里原样出现且顺序正确；
@@ -38,10 +46,44 @@ ROOT = Path(__file__).resolve().parent.parent
 V2RAYN = ROOT / "v2rayN"
 
 ALLOWED_TAGS = {"proxy", "direct", "block"}
-FORBIDDEN_SUBSTRINGS = ("category-games@cn", "adobe")
+# 禁用内容分两种查法：category-games@cn 是完整分类名，子串查就够了；
+# adobe 只能精确匹配——li 的规则是 adobe 拦截不是直连，禁的是
+# geosite:adobe / domain:adobe 这类精确条目；子串一刀切会误杀
+# domain:adobe.com 这种含 adobe 的正常域名。
+FORBIDDEN_SUBSTRINGS = ("category-games@cn",)
+FORBIDDEN_EXACT = {"geosite:adobe", "domain:adobe"}
+
+# 路由模板版本：每次改路由规则必须升一版，见模块 docstring。
+TEMPLATE_VERSION = "CNv2"
+REPO = "johnnyliat/v2ray-rules-dat-enhanced"
+TEMPLATE_ITEMS = [
+    {
+        "remarks": "绕过大陆",
+        "file": "whitelist.json",
+        "domainStrategy": "IPOnDemand",
+        "domainStrategy4Singbox": "IPOnDemand",
+        "finalOutboundTag": "proxy",
+    },
+    {
+        "remarks": "全局代理",
+        "file": "global.json",
+        "domainStrategy": "AsIs",
+        "domainStrategy4Singbox": "AsIs",
+        "finalOutboundTag": "proxy",
+    },
+    {
+        "remarks": "仅被墙代理",
+        "file": "blacklist.json",
+        "domainStrategy": "AsIs",
+        "domainStrategy4Singbox": "AsIs",
+        "finalOutboundTag": "direct",
+    },
+]
 
 # 中国公共 DNS 的 IP 与域名：直连，写死在脚本里（不是手动规则，
-# 是从 li 原 V4 白名单逐条抄录的固定内容）。
+# 是从 v2rayN 官方 V4 白名单 sample（2dust/v2rayN
+# v2rayN/ServiceLib/Sample/custom_routing_white）原文逐字抄录的
+# 35 个 IP，顺序与原文一致；域名 5 个同源）。
 CN_DNS_IPS = [
     "223.5.5.5",
     "223.6.6.6",
@@ -53,6 +95,31 @@ CN_DNS_IPS = [
     "2402:4e00::",
     "2402:4e00:1::",
     "180.76.76.76",
+    "2400:da00::6666",
+    "114.114.114.114",
+    "114.114.115.115",
+    "114.114.114.119",
+    "114.114.115.119",
+    "114.114.114.110",
+    "114.114.115.110",
+    "180.184.1.1",
+    "180.184.2.2",
+    "101.226.4.6",
+    "218.30.118.6",
+    "123.125.81.6",
+    "140.207.198.6",
+    "1.2.4.8",
+    "210.2.4.8",
+    "52.80.66.66",
+    "117.50.22.22",
+    "2400:7fc0:849e:200::4",
+    "2404:c2c0:85d8:901::4",
+    "117.50.10.10",
+    "52.80.52.52",
+    "2400:7fc0:849e:200::8",
+    "2404:c2c0:85d8:901::8",
+    "117.50.60.30",
+    "52.80.60.30",
 ]
 CN_DNS_DOMAINS = [
     "domain:alidns.com",
@@ -131,6 +198,11 @@ def verify(name: str, rules: list[dict], direct: list[str], proxy: list[str]) ->
     for bad in FORBIDDEN_SUBSTRINGS:
         if bad in text:
             raise ValueError(f"{name}: 含禁用内容 {bad!r}")
+    for rule in rules:
+        for key in ("domain", "ip"):
+            for entry in rule.get(key, []):
+                if entry in FORBIDDEN_EXACT:
+                    raise ValueError(f"{name}: 含禁用条目 {entry!r}")
     for i, item in enumerate(rules):
         tag = item.get("outboundTag")
         if tag not in ALLOWED_TAGS:
@@ -161,8 +233,61 @@ def verify(name: str, rules: list[dict], direct: list[str], proxy: list[str]) ->
             raise ValueError(f"whitelist.json: 规则顺序不对: {order}")
 
 
-def dump(rules: list[dict]) -> str:
-    return json.dumps(rules, ensure_ascii=False, indent=2) + "\n"
+def build_template() -> dict:
+    """生成 v2rayN/template.json：三套路由的入口 + 版本号。
+
+    domainStrategy / domainStrategy4Singbox 驼峰键名能被 v2rayN
+    正确解析（JsonUtils.PropertyNameCaseInsensitive = true）。
+    全局代理与仅被墙代理用 AsIs：这两种模式不需要解析域名，
+    只有绕过大陆用 IPOnDemand 探针。finalOutboundTag 写明兜底：
+    v2rayN 导入时会把最后一条无条件兜底规则归一化成它，
+    写死在这里与导入后的结果一致。
+    """
+    items = []
+    for spec in TEMPLATE_ITEMS:
+        items.append({
+            "domainStrategy": spec["domainStrategy"],
+            "domainStrategy4Singbox": spec["domainStrategy4Singbox"],
+            "finalOutboundTag": spec["finalOutboundTag"],
+            "remarks": spec["remarks"],
+            "url": ("https://raw.githubusercontent.com/"
+                    f"{REPO}/main/v2rayN/{spec['file']}"),
+        })
+    return {"routingItems": items, "version": TEMPLATE_VERSION}
+
+
+def verify_template(template: dict) -> None:
+    if template.get("version") != TEMPLATE_VERSION:
+        raise ValueError(
+            f"template.json: 版本不是 {TEMPLATE_VERSION}: {template.get('version')!r}")
+    items = template.get("routingItems")
+    if not isinstance(items, list) or len(items) != len(TEMPLATE_ITEMS):
+        raise ValueError("template.json: routingItems 数量不对")
+    for spec, item in zip(TEMPLATE_ITEMS, items):
+        for key in ("domainStrategy", "domainStrategy4Singbox",
+                    "finalOutboundTag", "remarks"):
+            if item.get(key) != spec[key]:
+                raise ValueError(
+                    f"template.json: {spec['remarks']} 的 {key} 不对: {item.get(key)!r}")
+        want_url = ("https://raw.githubusercontent.com/"
+                    f"{REPO}/main/v2rayN/{spec['file']}")
+        if item.get("url") != want_url:
+            raise ValueError(
+                f"template.json: {spec['remarks']} 的 url 不对: {item.get('url')!r}")
+        if item.get("domainStrategy") not in ("IPOnDemand", "IPIfNonMatch", "AsIs"):
+            raise ValueError(
+                f"template.json: {spec['remarks']} 的 domainStrategy 非法")
+        if item.get("domainStrategy4Singbox") not in (
+                "IPOnDemand", "IPIfNonMatch", "AsIs"):
+            raise ValueError(
+                f"template.json: {spec['remarks']} 的 domainStrategy4Singbox 非法")
+        if item.get("finalOutboundTag") not in ("proxy", "direct", "block"):
+            raise ValueError(
+                f"template.json: {spec['remarks']} 的 finalOutboundTag 非法")
+
+
+def dump(data) -> str:
+    return json.dumps(data, ensure_ascii=False, indent=2) + "\n"
 
 
 def main() -> int:
@@ -181,6 +306,10 @@ def main() -> int:
         verify(name, rules, direct, proxy)
         (V2RAYN / name).write_text(dump(rules), encoding="utf-8")
         print(f"{name}: {len(rules)} 条规则，手动直连 {len(direct)} 条，手动代理 {len(proxy)} 条")
+    template = build_template()
+    verify_template(template)
+    (V2RAYN / "template.json").write_text(dump(template), encoding="utf-8")
+    print(f"template.json: 版本 {TEMPLATE_VERSION}，{len(template['routingItems'])} 个路由项")
     print("build_routing.py: 生成并校验通过")
     return 0
 
