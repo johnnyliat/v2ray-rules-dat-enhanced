@@ -122,7 +122,7 @@
   {
     "outboundTag": "direct",
     "enabled": true,
-    "remarks": "国内IP直连（IPIfNonMatch探测第二轮）",
+    "remarks": "国内IP直连（IPOnDemand探测第二轮）",
     "ip": [
       "geoip:cn"
     ]

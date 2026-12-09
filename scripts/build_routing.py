@@ -9,7 +9,7 @@
   1 广告拦截 -> 2 阻断 UDP 443 -> 3/4 局域网直连
   -> 5 手动直连 -> 6 手动代理 -> 7/8 中国公共 DNS 直连
   -> 9 国内域名直连 -> 10 .cn 直连 -> 11 Apple/Google 中国节点直连
-  -> 12 境外域名代理 -> 13 国内 IP 直连（IPIfNonMatch 探测第二轮）
+  -> 12 境外域名代理 -> 13 国内 IP 直连（IPOnDemand 解析后按 IP 判断）
   -> 14 其余全部代理
 
 校验（任一项失败即退出非零，CI 构建随之失败）：
@@ -91,7 +91,7 @@ def build_whitelist(direct: list[str], proxy: list[str]) -> list[dict]:
              domain=["geosite:apple-cn", "geosite:google-cn"]),
         rule("proxy", "境外域名代理",
              domain=["geosite:google", "geosite:geolocation-!cn"]),
-        rule("direct", "国内IP直连（IPIfNonMatch探测第二轮）", ip=["geoip:cn"]),
+        rule("direct", "国内IP直连（IPOnDemand探测第二轮）", ip=["geoip:cn"]),
         rule("proxy", "其余全部代理", port="0-65535", network="tcp,udp"),
     ]
 
@@ -143,7 +143,7 @@ def verify(name: str, rules: list[dict], direct: list[str], proxy: list[str]) ->
             "广告拦截", "阻断UDP443禁QUIC", "局域网IP直连", "局域网域名直连",
             "手动直连", "手动代理", "中国公共DNS IP直连", "中国公共DNS直连",
             "国内域名直连", ".cn域名直连", "Apple/Google中国节点直连",
-            "境外域名代理", "国内IP直连（IPIfNonMatch探测第二轮）",
+            "境外域名代理", "国内IP直连（IPOnDemand探测第二轮）",
             "其余全部代理",
         ]
         if order != expected:

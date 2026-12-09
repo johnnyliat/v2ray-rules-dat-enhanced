@@ -43,8 +43,12 @@ https://raw.githubusercontent.com/johnnyliat/v2ray-rules-dat-enhanced/main/v2ray
 
 ## 分流：绕过大陆（白名单）
 
-首条命中即执行，`domainStrategy` 为 `IPIfNonMatch`：
-先按域名判，没命中再解析 IP 判一次，最后兜底代理。
+首条命中即执行，`domainStrategy` 为 `IPOnDemand`：
+按域名判，没命中需要判 IP 时才解析域名、再按 IP 判一次，最后兜底代理。
+注意：不能用 `IPIfNonMatch`——实测证明，最后一条无条件兜底规则
+（端口 0-65535）在第一轮就命中，未知域名根本走不到它的第二轮，
+`geoip:cn` 那条会变成死规则；`IPOnDemand` 在第一轮就需要判 IP 时
+就解析，顺序才生效。俄罗斯 / 伊朗模板同样用 `IPOnDemand`。
 
 | 顺序 | 动作 | 规则 |
 | --- | --- | --- |
@@ -57,7 +61,7 @@ https://raw.githubusercontent.com/johnnyliat/v2ray-rules-dat-enhanced/main/v2ray
 | 9–10 | 直连 | `geosite:cn`、`geosite:tld-cn` |
 | 11 | 直连 | `geosite:apple-cn`、`geosite:google-cn`（必须在境外代理之前） |
 | 12 | 代理 | `geosite:google`、`geosite:geolocation-!cn` |
-| 13 | 直连 | `geoip:cn`（未知域名解析后的第二轮判断） |
+| 13 | 直连 | `geoip:cn`（未知域名解析后按 IP 判断） |
 | 14 | 代理 | 其余全部 |
 
 「全局代理」：广告拦截、局域网直连，其余全部代理。
@@ -73,8 +77,9 @@ DoH，要求返回非中国 IP（`expectIPs: geoip:!cn`）；国内、`tld-cn`�
 广告域名在 `hosts` 里指向 `127.0.0.1`。
 
 sing-box（`dns_singbox_normal.json` / `tun_singbox_dns.json`，TUN 与普通
-共用同一份）：境外 `1.1.1.1` 走代理，国内 `223.5.5.5` 走直连，
-广告走 `rcode://success` 拦截。
+共用同一份，用 sing-box 1.12+ 的新 DNS 格式，旧格式在 1.14 已删）：
+境外 `1.1.1.1` 走代理，国内 `223.5.5.5` 走直连，
+广告用预定义空成功应答拦截。要求 sing-box ≥ 1.12。
 
 ## 手动规则维护
 
@@ -104,7 +109,7 @@ sing-box（`dns_singbox_normal.json` / `tun_singbox_dns.json`，TUN 与普通
 
 本项目降低误分流与不必要的 DNS 暴露，不宣称零泄漏或零误判：
 
-- `IPIfNonMatch` 的第二轮 IP 判断依赖解析结果；CDN 任播、多 IP、
+- `IPOnDemand` 的 IP 判断依赖解析结果；CDN 任播、多 IP、
   无域名直连 IP、DNS 污染都可能让个别目标走错出口。
 - 中国 IP 不一定代表中国服务，反之亦然；以实际命中规则为准。
 - 代理完全不可用时，未知域名可能打不开；已命中直连规则的不受影响。

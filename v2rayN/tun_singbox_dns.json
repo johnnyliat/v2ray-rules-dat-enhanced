@@ -1,38 +1,35 @@
 {
-  "final": "remote",
+  "servers": [
+    {
+      "type": "udp",
+      "tag": "remote",
+      "server": "1.1.1.1",
+      "detour": "proxy"
+    },
+    {
+      "type": "udp",
+      "tag": "local",
+      "server": "223.5.5.5",
+      "detour": "direct"
+    }
+  ],
   "rules": [
     {
       "rule_set": [
         "geosite-category-ads-all"
       ],
-      "server": "block"
+      "action": "predefined",
+      "rcode": "NOERROR"
     },
     {
-      "geosite": [
-        "cn",
-        "tld-cn",
-        "apple-cn",
-        "google-cn"
+      "rule_set": [
+        "geosite-cn",
+        "geosite-tld-cn",
+        "geosite-apple-cn",
+        "geosite-google-cn"
       ],
       "server": "local"
     }
   ],
-  "servers": [
-    {
-      "address": "1.1.1.1",
-      "detour": "proxy",
-      "strategy": "prefer_ipv4",
-      "tag": "remote"
-    },
-    {
-      "address": "223.5.5.5",
-      "detour": "direct",
-      "strategy": "prefer_ipv4",
-      "tag": "local"
-    },
-    {
-      "address": "rcode://success",
-      "tag": "block"
-    }
-  ]
+  "final": "remote"
 }
