@@ -29,7 +29,7 @@
 
 仓库里的一切按官方 v2rayN 的要求来：
 
-- **template.json**：结构是 `routingItems`（每项含 `remarks`、`url`、`domainStrategy`、`finalOutboundTag`）+ 顶层 `version`。`domainStrategy4Singbox` 字段故意不填，原因见 `scripts/build_routing.py` 注释：sing-box 的合法 domain strategy 只有 prefer_ipv4 / prefer_ipv6 / ipv4_only / ipv6_only，Xray 风格的 "AsIs" / "IPOnDemand" 会让 v2rayN 生成的 resolve 规则带非法 strategy、sing-box 启动即 FATAL（2026-12-09 Linux 7.25.6 实测）；留空则 v2rayN 生成裸 resolve 规则，IPOnDemand 预解析照常工作。版本前缀规则：v2rayN 导入路由模板时，同版本前缀已存在就直接跳过，只有高级导入才强制重导；导入后 Url 被清空；再导是追加不是覆盖。所以路由规则一改，版本号必须跟着升，否则客户端收不到改动；`scripts/build_routing.py` 在构建时按生成内容自动判断升版（内容变了数字加一，不变不升，当前 CNv4）。
+- **template.json**：结构是 `routingItems`（每项含 `remarks`、`url`、`domainStrategy`、`finalOutboundTag`）+ 顶层 `version`。`domainStrategy4Singbox` 字段故意不填，原因见 `scripts/build_routing.py` 注释：sing-box 的合法 domain strategy 只有 prefer_ipv4 / prefer_ipv6 / ipv4_only / ipv6_only，Xray 风格的 "AsIs" / "IPOnDemand" 会让 v2rayN 生成的 resolve 规则带非法 strategy、sing-box 启动即 FATAL（2026-12-09 Linux 7.25.6 实测）；留空则 v2rayN 生成裸 resolve 规则，IPOnDemand 预解析照常工作。版本前缀规则：v2rayN 导入路由模板时，同版本前缀已存在就直接跳过，只有高级导入才强制重导；导入后 Url 被清空；再导是追加不是覆盖。所以路由规则一改，版本号必须跟着升，否则客户端收不到改动；`scripts/build_routing.py` 在构建时按生成内容自动判断升版（内容变了数字加一，不变不升，当前 Pro-v5）。
 - **路由 JSON**：字段与语义按 v2rayN / Xray 的路由规则来：`outboundTag`、`domain`、`ip`、`port`、`network`；首条命中即执行；域名规则在前、IP 规则在后（域名没判完之前不解析 IP）。
 - **SRS 地址格式**：`rule-set-{0}/{1}.srs`（`{0}` 是 geoip/geosite，`{1}` 是分类词干，如 `geoip-cn`、`geosite-cn`），从 `release` 分支取。
 - **Geo 地址格式**：`releases/latest/download/{0}.dat`（`{0}` 是 geoip/geosite），从最新 Release 取。
@@ -63,11 +63,11 @@
 
 顺序（白名单，首条命中即执行；域名在前、IP 在后）：广告拦截 → 阻断 UDP 443 → 局域网域名直连 → 手动直连 → 手动代理 → 中国公共 DNS 域名直连 → 国内域名直连（`geosite:cn`）→ `.cn` 直连 → Apple/Google 中国节点直连 → 境外域名代理 → 局域网 IP 直连 → 中国公共 DNS IP 直连 → 国内 IP 直连（IPOnDemand，走到 IP 规则时才解析）→ 其余全部代理。顺序冻结，构建时校验。
 
-黑名单（仅被墙代理）顺序：bittorrent 直连 → 广告拦截 → `api.ip.sb` 代理 → Google cn 代理 → 阻断 UDP 443 → 局域网 IP 直连 → 局域网域名直连 → 境外公共 DNS IP 代理 → 境外公共 DNS 域名代理 → geoip:* IP 代理（facebook、fastly、google、netflix、telegram、twitter）→ 被墙域名代理（gfw、greatfire）→ 其余全部直连。按官方样本原文抄；注意将来若把 apple-cn/google-cn 的直连主张加进黑名单，必须排在 `geoip:google` 代理之前。
+黑名单（仅代理被墙）顺序：bittorrent 直连 → 广告拦截 → `api.ip.sb` 代理 → Google cn 代理 → 阻断 UDP 443 → 局域网 IP 直连 → 局域网域名直连 → 境外公共 DNS IP 代理 → 境外公共 DNS 域名代理 → geoip:* IP 代理（facebook、fastly、google、netflix、telegram、twitter）→ 被墙域名代理（gfw、greatfire）→ 其余全部直连。按官方样本原文抄；注意将来若把 apple-cn/google-cn 的直连主张加进黑名单，必须排在 `geoip:google` 代理之前。
 
 ### 3.3 生成：每一步一个产物
 
-- `scripts/build_routing.py`：从 custom 文件生成 `v2rayN/whitelist.json`、`global.json`、`blacklist.json`、`template.json`（版本号按内容自动升版，当前 CNv4），确定性生成，校验通过才写出。
+- `scripts/build_routing.py`：从 custom 文件生成 `v2rayN/whitelist.json`、`global.json`、`blacklist.json`、`template.json`（版本号按内容自动升版，当前 Pro-v5），确定性生成，校验通过才写出。
 - geodat2srs：上游 dat → sing-box `.srs`（`rule-set-geoip/`、`rule-set-geosite/`）。
 - 补集合并（O5，见第 4 节）是原型、未接入主线：主线不做合并，采纳的缺口只进 `custom-direct.txt`。`geoip.dat` 不动（补集只有域名）。
 - `scripts/build_hash.py`：路由 + DNS 内容 + 脚本与测试内容 + 工具版本 → `build_hash`。
@@ -125,7 +125,7 @@
 
 - [x] 每一处设计都能说出它对应的 v2rayN 官方机制（写在上面第 1 节里），说不出的改掉。
 - [x] 没有从小火箭抄来的具体做法：没有文本规则表、没有 `.conf`、没有 `.list` 拼 dat、没有小火箭 DNS 行。
-- [x] 路由改动都对应模板版本自动升版（构建时按内容判断，当前 CNv4）。
+- [x] 路由改动都对应模板版本自动升版（构建时按内容判断，当前 Pro-v5）。
 - [x] Actions 全部 pin 到 commit SHA（见各 workflow 文件顶部注释），以后升级 Action 要手动换 SHA。
 - [x] DNS 文件里的每一行都能对应到 v2rayN / Xray / sing-box 官方文档的字段，没有小火箭 DNS 设计的影子。
 - [x] 内核版本升级先确认 v2rayN 当前版本支持；CI 校验版本与 li 客户端自带版本的区别写清楚。
@@ -141,7 +141,7 @@
 
 | # | 采纳项 | 来源 | 为什么好 | 验证方法 |
 |---|---|---|---|---|
-| A1 | template.json 多预设形态（`{"version": "CNv4", "routingItems": [...]}`，保留 `"enabled": true` 与中文 `remarks`） | runetfreedom/russia-v2ray-custom-routing-list `template.json`、`all.json`、`only_blocked.json` | v2rayN 官方机制内的标准形态；remarks 让 li 在界面里认出每条规则 | JSON 合法；v2rayN 7.25.6 Linux 实机导入，三项预设出现、逐项 domainStrategy 生效；每项预设各取 3 条探针验出站 |
+| A1 | template.json 多预设形态（`{"version": "Pro-v5", "routingItems": [...]}`，保留 `"enabled": true` 与中文 `remarks`） | runetfreedom/russia-v2ray-custom-routing-list `template.json`、`all.json`、`only_blocked.json` | v2rayN 官方机制内的标准形态；remarks 让 li 在界面里认出每条规则 | JSON 合法；v2rayN 7.25.6 Linux 实机导入，三项预设出现、逐项 domainStrategy 生效；每项预设各取 3 条探针验出站 |
 | A2 | README / sources 清单用“每源一行”表（来源、维护者、主页、许可证、产出分类） | Chocolate4U README Sources 表 | 许可证列能第一时间发现无许可证的上游 | 人工核对每行主页链接是活的、许可证与上游仓库主页一致 |
 | A3 | 产出 dat 的解包断言（CI 内） | Chocolate4U `mmdbverify`（产物级校验思路）；Loyalsoldier 未校验 sha256sum 的反例 | 把“dat 本身是对的”从“Xray 能启动”推进到“内容是对的” | 正常 dat 通过；人为删一个使用分类确认断言失败且停发；dat 与 SRS 分类名集合逐项一致 |
 | A4 | 上游变化才构建的门控 | domain-list-custom `build.yml`（`NeedToSync` 门控） | 省 CI 时间、少发无效 Release | 已有双哈希跳过发布，效果等同，不另加门控；但验证步骤（交叉验证）须独立于跳过判定，O1 已做 |
@@ -156,7 +156,7 @@
 | C4 | 简易 DNS 预设文件（`simple_dns.json` 形态）随 template 一起发 | runetfreedom `simple_dns.json`；johnan0528 `expectIPs` + `skipFallback` | 缺 li 的拍板；各字段在 v2rayN 7.25.6 里的实际语义须实机核对 |
 | C5 | Discord 语音 UDP 50000–65535 → proxy | runetfreedom `only_blocked.json` | 缺 li 的定夺；缺真机验证 |
 | C6 | GitHub 三域名单列进手动代理 | johnan0528 README | 缺实测：`geolocation-!cn` 是否已稳定覆盖这三个域名（v3 内先查覆盖再定） |
-| C7 | 黑名单（PAC 式）第二预设 | johnan0528；runetfreedom `only_blocked.json` | 已有“仅被墙代理”就是该形态，无需另加；记在此处备查 |
+| C7 | 黑名单（PAC 式）第二预设 | johnan0528；runetfreedom `only_blocked.json` | 已有“仅代理被墙”就是该形态，无需另加；记在此处备查 |
 | C8 | lite 分层 = 全量 + 24 小时存活探测 | Chocolate4U `category-ir` | 缺 DNS 探测基建；缺 li 的定夺；只裁剪的 lite 会“可能不全”（MetaCubeX 教训） |
 | C9 | 安全类分类（malware / phishing / cryptominers）进 block | Chocolate4U `security.dat` | 缺 li 的定夺；缺误报率实测 |
 | C10 | `geoip:cn` 折叠国内云/CDN 服务 IP 段 | Chocolate4U `geoip:ir` | 缺上游是否已有；若上游没有需 fork geoip 仓库，成本大 |

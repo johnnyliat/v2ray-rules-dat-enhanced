@@ -36,15 +36,19 @@ tun_singbox_dns.json），手动直连/代理域名同步进 DNS 分流：手动
 模板版本规则：v2rayN 导入路由模板时，同版本前缀已存在就直接跳过、
   导入后 Url 被清空、再导是追加不是覆盖。所以路由规则一改，版本号
   必须跟着升，否则客户端收不到改动；改手动规则后要在 v2rayN 里重新
-  导入一次，并删掉旧版本（如 CNv3-绕过大陆）的路由项。
+  导入一次，并删掉旧版本（如 Pro-v3-智能分流）的路由项。
   升版是自动的，不用人手改常量：本脚本拿生成内容和磁盘上已提交
   的文件比对——template.json 的路由项内容，和三套路由 JSON 文件
   本身，两处都要比（只比路由项不够：改手动规则只改路由文件，
   路由项里只有备注与地址，内容根本不变）；两处都相同沿用已提交
-  版本号，任一处不同数字自动加一（CNv4→CNv5）。
-  同一份内容跑两次不会重复升版（幂等）；版本号格式保持 CN+数字，
-  因为 v2rayN 按版本前缀判跳过。TEMPLATE_VERSION 常量只是兜底：
+  版本号，任一处不同数字自动加一（Pro-v4→Pro-v5）。
+  同一份内容跑两次不会重复升版（幂等）；版本号格式保持 Pro-v+数字，
+  因为 v2rayN 按版本前缀判跳过（导入后显示名 = 版本 + "-" + 备注，
+  如 Pro-v5-智能分流）。TEMPLATE_VERSION 常量只是兜底：
   读不到已提交文件、或版本号格式不对时才用它。
+  旧格式 CNvN 只在衔接时认一次：已提交版本是 CNv5 且内容变了，
+  转成 Pro-v5 不加一（改名是格式变化、不是路由规则变化）；
+  已提交版本已是 Pro-vN 格式时，内容变了才加一。
 
   注意：template.json 里故意不写 domainStrategy4Singbox。这个字段
   是 v2.1 按第三份复审建议加的，只核实了“字段会被 v2rayN 读取”，
@@ -88,14 +92,17 @@ FORBIDDEN_SUBSTRINGS = ("category-games@cn",)
 FORBIDDEN_EXACT = {"geosite:adobe", "domain:adobe"}
 
 # 路由模板版本兜底值：只有读不到已提交的 template.json、或其
-# 版本号格式不是 CN+数字时才用。正常情况版本号按内容自动升版，
-# 见 resolve_template_version()。
-TEMPLATE_VERSION = "CNv4"
-VERSION_RE = re.compile(r"^CNv(\d+)$")
+# 版本号格式不是 Pro-v+数字也不是旧格式 CN+数字时才用。正常情况
+# 版本号按内容自动升版，见 resolve_template_version()。
+TEMPLATE_VERSION = "Pro-v5"
+VERSION_RE = re.compile(r"^Pro-v(\d+)$")
+# 旧格式：2026-12-10 改名前用的 CNvN。已提交版本是旧格式时，
+# 只转格式不加一（CNv5→Pro-v5）；改名是一次性衔接，之后不再出现。
+OLD_VERSION_RE = re.compile(r"^CNv(\d+)$")
 REPO = "johnnyliat/v2ray-rules-dat-enhanced"
 TEMPLATE_ITEMS = [
     {
-        "remarks": "绕过大陆",
+        "remarks": "智能分流",
         "file": "whitelist.json",
         "domainStrategy": "IPOnDemand",
         "finalOutboundTag": "proxy",
@@ -107,7 +114,7 @@ TEMPLATE_ITEMS = [
         "finalOutboundTag": "proxy",
     },
     {
-        "remarks": "仅被墙代理",
+        "remarks": "仅代理被墙",
         "file": "blacklist.json",
         "domainStrategy": "AsIs",
         "finalOutboundTag": "direct",
@@ -711,9 +718,11 @@ def resolve_template_version(items: list, outputs: dict) -> str:
     只改 whitelist.json 等文件，routingItems 里只有备注与地址，
     内容根本不变；必须把路由文件内容也算进来，版本号才会跟着升。
     两处都相同 → 沿用已提交版本号（幂等，同一内容跑两次不重复
-    升版）；任一处不同 → 数字加一（CNv4→CNv5）。读不到文件、
+    升版）；任一处不同 → 数字加一（Pro-v4→Pro-v5）。读不到文件、
     格式不对 → 用 TEMPLATE_VERSION 常量兜底；某套路由文件在磁盘
     上缺失或损坏 → 按“变了”处理（宁可多升一版，不可漏升）。
+    旧格式衔接：已提交版本是 CNvN（如改名前的 CNv5）时，只转成
+    Pro-vN、不加一；改名是格式变化、不是路由规则变化。
     """
     committed_path = V2RAYN / "template.json"
     try:
@@ -737,9 +746,13 @@ def resolve_template_version(items: list, outputs: dict) -> str:
     if not changed:
         return old_version
     match = VERSION_RE.match(old_version)
-    if not match:
-        return TEMPLATE_VERSION
-    return f"CNv{int(match.group(1)) + 1}"
+    if match:
+        return f"Pro-v{int(match.group(1)) + 1}"
+    old_match = OLD_VERSION_RE.match(old_version)
+    if old_match:
+        # 旧格式 CNvN 只转格式、不加一（改名是格式变化）。
+        return f"Pro-v{int(old_match.group(1))}"
+    return TEMPLATE_VERSION
 
 
 def build_template_items() -> list:
@@ -761,8 +774,8 @@ def build_template(version: str) -> dict:
 
     domainStrategy 驼峰键名能被 v2rayN 正确解析
     （JsonUtils.PropertyNameCaseInsensitive = true）。
-    全局代理与仅被墙代理用 AsIs：这两种模式不需要解析域名，
-    只有绕过大陆用 IPOnDemand 探针。finalOutboundTag 写明兜底：
+    全局代理与仅代理被墙用 AsIs：这两种模式不需要解析域名，
+    只有智能分流用 IPOnDemand 探针。finalOutboundTag 写明兜底：
     v2rayN 导入时会把最后一条无条件兜底规则归一化成它，
     写死在这里与导入后的结果一致。
 
@@ -839,7 +852,7 @@ def main() -> int:
     # DNS 由本脚本生成：手动直连/代理域名同步进 DNS 分流
     # （第四份外部审计的问题 2）。DNS 生成不改变三套路由 JSON，
     # 所以不影响模板版本号（resolve_template_version 只比路由
-    # 文件与 template.json，仍为 CNv5）。
+    # 文件与 template.json，仍为 Pro-v5）。
     dns_v2ray = build_dns_v2ray(direct, proxy, block)
     dns_singbox = build_dns_singbox(direct, proxy, block)
     verify_dns(dns_v2ray, dns_singbox, direct, proxy)

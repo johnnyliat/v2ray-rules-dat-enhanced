@@ -657,9 +657,9 @@ def main() -> int:
                   len(template.get("routingItems", [])) == 3,
                   f"实际 {len(template.get('routingItems', []))} 项")
             want_urls = {
-                "绕过大陆": f"{raw_main}/whitelist.json",
+                "智能分流": f"{raw_main}/whitelist.json",
                 "全局代理": f"{raw_main}/global.json",
-                "仅被墙代理": f"{raw_main}/blacklist.json",
+                "仅代理被墙": f"{raw_main}/blacklist.json",
             }
             for item in template.get("routingItems", []):
                 remarks = item.get("remarks")

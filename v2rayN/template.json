@@ -3,7 +3,7 @@
     {
       "domainStrategy": "IPOnDemand",
       "finalOutboundTag": "proxy",
-      "remarks": "绕过大陆",
+      "remarks": "智能分流",
       "url": "https://raw.githubusercontent.com/johnnyliat/v2ray-rules-dat-enhanced/main/v2rayN/whitelist.json"
     },
     {
@@ -15,9 +15,9 @@
     {
       "domainStrategy": "AsIs",
       "finalOutboundTag": "direct",
-      "remarks": "仅被墙代理",
+      "remarks": "仅代理被墙",
       "url": "https://raw.githubusercontent.com/johnnyliat/v2ray-rules-dat-enhanced/main/v2rayN/blacklist.json"
     }
   ],
-  "version": "CNv5"
+  "version": "Pro-v5"
 }

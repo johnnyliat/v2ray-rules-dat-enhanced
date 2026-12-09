@@ -14,7 +14,7 @@ CI 构建随之失败，旧版保留。
   2. Xray：三套路由（whitelist / global / blacklist）各拼一个最小
      测试配置（SOCKS 入站，proxy/direct/block 三个出站，geo 文件
      用刚下载的 dat），domainStrategy 与 finalOutboundTag 按
-     template.json 里各预设的值取（绕过大陆 IPOnDemand，其余
+     template.json 里各预设的值取（智能分流 IPOnDemand，其余
      AsIs），跑 `xray run -test` 必须通过。
   3. sing-box：三套路由各翻译一份（见下）+ 新格式 DNS
      （dns_singbox_normal.json）拼最小配置，跑
@@ -304,8 +304,8 @@ def build_singbox_config(repo: Path, work_dir: Path,
 
     domain: → domain_suffix（后缀匹配）、full: → domain（精确匹配），
     翻反了子域名会漏判；protocol 原样透传；final 按 template.json
-    里该预设的 finalOutboundTag 取（绕过大陆/全局代理是 proxy，
-    仅被墙代理是 direct）。
+    里该预设的 finalOutboundTag 取（智能分流/全局代理是 proxy，
+    仅代理被墙是 direct）。
     """
     rules = load_json(repo / "v2rayN" / routing_name)
     dns = load_json(repo / "v2rayN" / "dns_singbox_normal.json")
