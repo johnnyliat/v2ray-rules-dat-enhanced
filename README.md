@@ -10,10 +10,9 @@
 ## 特点
 
 - **三个地址填一次就能用**：Geo 文件、sing-box 规则集、路由模板都从这一个仓库拉取。
-- **每天跟上游同步**：数据来自 Loyalsoldier/v2ray-rules-dat，上游有变化才发新版，没变化就跳过。
+- **每天跟上游同步**：Geo 数据取自 Loyalsoldier/v2ray-rules-dat，它本身就是 MaxMind、IPIP、v2fly、felixonmars、gfwlist 等多家来源融合后的结果；上游有变化才发新版，没变化就跳过。
 - **发布前先检查**：用真实的 Xray 和 sing-box 核心验配置，锚点、分流、分类数量都对上才发布。
 - **双内核同一份数据**：同时提供 `.dat` 和 `.srs`，Xray 与 sing-box 不用换仓库。
-- **自己的规则写在仓库里**：直连、代理、拦截规则放在仓库文件里维护，不怕在客户端里改完被覆盖。
 
 ## 选择版本
 
@@ -58,8 +57,6 @@ https://raw.githubusercontent.com/johnnyliat/v2ray-rules-dat-enhanced/main/v2ray
 5. 内核用 Xray 时走 `geoip.dat` / `geosite.dat`；开 TUN 用 sing-box 时走 `.srs`，以后切到 sing-box 也不用换仓库。
 6. 选好节点，打开连接开关；开 TUN 时在 v2rayN 里启用 TUN 模式。
 
-本仓库只提供规则与模板，节点自备。
-
 ## 规则优先级
 
 规则先命中先执行。白名单「绕过大陆」共 14 条，域名规则在前、IP 规则在后：能由域名规则判定的连接不再解析；直接访问 IP 时前面的域名规则全跳过，IP 规则照样命中。
@@ -88,28 +85,9 @@ https://raw.githubusercontent.com/johnnyliat/v2ray-rules-dat-enhanced/main/v2ray
 | 全局代理（4 条） | 广告拦截、局域网域名直连、局域网 IP 直连，其余全部代理 |
 | 仅被墙代理（12 条） | `bittorrent` 直连、广告拦截、`api.ip.sb` 代理、Google 相关域名代理、阻断 UDP 443、局域网直连、境外公共 DNS 的 IP 与域名代理、`geoip:facebook` / `fastly` / `google` / `netflix` / `telegram` / `twitter` 代理、`geosite:gfw` 与 `geosite:greatfire` 代理，其余全部直连 |
 
-## 自定义规则
-
-改仓库根目录的三个文件，一行一条：
-
-| 文件 | 作用 |
-|---|---|
-| `custom-direct.txt` | 强制直连 |
-| `custom-proxy.txt` | 强制代理 |
-| `custom-block.txt` | 拦截（目前为空） |
-
-```text
-domain:example.com
-geosite:category-name
-```
-
-`domain:` 匹配这个域名和它的所有子域名，`geosite:` 引用 geosite 里现成的分类。提交后构建会自动重新生成三套路由，模板版本号随路由规则升版。不要在 v2rayN 界面里改手动规则，拉取模板时会覆盖。
-
-`custom-direct.txt` 里有 7 条是逐个打开首页确认过的国内站（`chaipip.com`、`lizhi.io`、`longbridgehk.com`、`chinaplay.store`、`letitfly.me`、`galaxymacau.com`、`lebo.top`），属于维护者个人直连偏好，按自己需要增删。
-
 ## DNS 与测漏
 
-默认用简易 DNS：它按当前路由规则自动分流，直连规则里的域名用国内 DNS 解析，代理规则里的域名用远程 DNS 经代理查询。仓库里的五个 DNS 文件（`v2ray.json`、`sing_box.json`、`dns_v2ray_normal.json`、`dns_singbox_normal.json`、`tun_singbox_dns.json`）只是手动粘贴备用，默认用不到。
+默认用简易 DNS：就是 v2rayN「DNS 设置」窗口里的「DNS 基础设置」那一页（直连 DNS、远程 DNS、Bootstrap DNS），填好就行，v2rayN 会自动生成核心的 DNS 配置。它按当前路由规则自动分流，直连规则里的域名用国内 DNS 解析，代理规则里的域名用远程 DNS 经代理查询。仓库里的五个 DNS 文件是给「v2ray 自定义 DNS」「sing-box 自定义 DNS」两个标签页手动粘贴备用的，默认用不到。
 
 ### DNS 泄漏检测
 
@@ -175,6 +153,8 @@ flowchart TD
 | `docs/ARCHITECTURE.md` | 架构说明：输入、融合、生成、校验、发布 |
 | `.github/workflows/build.yml`、`health.yml`、`keepalive.yml` | 每日构建、每周健康检查与每月保活 |
 | `LICENSE` | 许可证（本仓库自有代码与文档） |
+
+另外，仓库里还有维护者自己手动维护的直连、代理、拦截域名。
 
 ## 常见问题
 
