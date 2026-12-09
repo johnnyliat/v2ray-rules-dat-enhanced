@@ -8,7 +8,9 @@ CI 构建随之失败，旧版保留。
   1. SRS 完整性：从路由 JSON 与 DNS JSON 里动态收集全部
      geosite:/geoip: 分类（不手写清单，改规则也不会漏检），
      逐个核对对应的 .srs 文件在转换产物里存在且以 SRS 魔数
-     （53 52 53 01）开头。
+     （53 52 53 01）开头。随后是 A5 产出 dat 解包断言：
+     使用分类在 dat 里存在且条目数 > 0、关键域名在预期
+     分类里、dat 与 SRS 分类集合按基底一致。
   2. Xray：用 whitelist.json 的规则 + dns_v2ray_normal.json 拼一个
      最小测试配置（SOCKS 入站，proxy/direct/block 三个出站，
      geo 文件用刚下载的 dat），跑 `xray run -test` 必须通过。
@@ -46,8 +48,23 @@ import subprocess
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+# A5 产出 dat 解包断言用的解析器：geosite 复用 crosscheck_upstream，
+# geoip 复用 check_category_counts 的最小解析（构建内校验）。
+from check_category_counts import parse_geoip  # noqa: E402
+from crosscheck_upstream import Cover, parse_geosite  # noqa: E402
+
 ROOT = Path(__file__).resolve().parent.parent
 SRS_MAGIC = b"SRS\x01"
+
+# A5 关键域名夹具（写死为测试夹具）：断言它们在预期的分类里。
+# baidu.com 在 geosite:cn 里、google.com 在 geolocation-!cn 里，
+# 是 2026-12-09 解析 Loyalsoldier geosite.dat 核实过的事实，
+# 不是按常识编的；dat 换了上游版本后若不再成立，断言会如实失败。
+KEY_DOMAIN_FIXTURES = (
+    ("baidu.com", "cn"),
+    ("google.com", "geolocation-!cn"),
+)
 
 XRAY_VERSION = "26.11.9"
 SINGBOX_VERSION = "1.14.8"
@@ -142,6 +159,70 @@ def check_srs(repo: Path, srs_dir: Path, geosite: set[str], geoip: set[str]) -> 
     print(f"SRS 完整性: {checked} 个分类全部存在且魔数正确 "
           f"（geosite {len(geosite)} 个，geoip {len(geoip)} 个）")
     return {stem: path.resolve() for stem, path in stems.items()}
+
+
+def check_dat_assertions(asset_dir: Path, srs_dir: Path,
+                         geosite: set[str], geoip: set[str]) -> None:
+    """A5 产出 dat 解包断言（构建内校验，SRS 完整性检查之后跑）。
+
+    断言四件事：
+      1. 使用分类在 dat 里存在且条目数 > 0；
+      2. 关键域名在预期分类里（写死的测试夹具，见
+         KEY_DOMAIN_FIXTURES 注释）；
+      3. dat 里的每个分类都有对应的 SRS 词干；
+      4. 每个 SRS 词干的基底（去 @属性后缀）都是 dat 里的分类。
+    第 3、4 条按“基底”比对，不按逐字相等：geodat2srs 会对带 @属性
+    的条目多产一批 `@属性` 变体 SRS（如 geosite-geolocation-cn@cn），
+    实测线上 release 分支有 464 个这类变体，逐字相等会被误杀——
+    这是 2026-12-09 拿已发布分支文件清单对照新 dat 发现的。
+    """
+    geosite_cats = parse_geosite(asset_dir / "geosite.dat")
+    geoip_cats = parse_geoip(asset_dir / "geoip.dat")
+    for name in sorted(geosite):
+        if name not in geosite_cats or not geosite_cats[name]:
+            raise ValueError(f"A5: geosite.dat 里没有使用中的分类 "
+                             f"或条目数为 0: {name}")
+    for name in sorted(geoip):
+        if name not in geoip_cats or not geoip_cats[name]:
+            raise ValueError(f"A5: geoip.dat 里没有使用中的分类 "
+                             f"或条目数为 0: {name}")
+    print(f"A5: 使用分类在 dat 里存在且条目数 > 0 "
+          f"（geosite {len(geosite)} 个，geoip {len(geoip)} 个）")
+    if "cn" not in geoip_cats or not geoip_cats["cn"]:
+        raise ValueError("A5: geoip.dat 里没有 geoip:cn 或条目数为 0")
+    print(f"A5: geoip:cn 存在，{len(geoip_cats['cn'])} 条 CIDR")
+
+    for domain, cat in KEY_DOMAIN_FIXTURES:
+        cat_cover = Cover(geosite_cats.get(cat, []))
+        if not cat_cover.covered(domain):
+            raise ValueError(f"A5: 关键域名 {domain} 不在 geosite:{cat} 里")
+    print(f"A5: 关键域名夹具通过 "
+          f"（{', '.join(f'{d} 在 {c} 里' for d, c in KEY_DOMAIN_FIXTURES)}）")
+
+    def srs_stems(kind: str) -> set[str]:
+        sub = srs_dir / f"rule-set-{kind}"
+        prefix = f"{kind}-"
+        stems = set()
+        for path in sub.glob(f"{prefix}*.srs"):
+            stems.add(path.name[len(prefix):-len(".srs")])
+        return stems
+
+    for kind, dat_cats in (("geosite", geosite_cats), ("geoip", geoip_cats)):
+        stems = srs_stems(kind)
+        missing = sorted(set(dat_cats) - stems)
+        if missing:
+            raise ValueError(f"A5: dat 里有、SRS 缺失的 {kind} 分类: "
+                             f"{missing[:20]}"
+                             f"（共 {len(missing)} 个）")
+        orphan_base = sorted({s.split("@")[0] for s in stems} - set(dat_cats))
+        if orphan_base:
+            raise ValueError(f"A5: SRS 里有、dat 里没有的 {kind} 分类基底: "
+                             f"{orphan_base[:20]}"
+                             f"（共 {len(orphan_base)} 个）")
+        variants = sum(1 for s in stems if "@" in s)
+        print(f"A5: dat 与 SRS 分类集合一致（{kind}：dat {len(dat_cats)} 个分类"
+              f"都有对应 SRS，SRS {len(stems)} 个词干基底都在 dat 里，"
+              f"其中 @属性变体 {variants} 个）")
 
 
 def build_xray_config(repo: Path, work_dir: Path) -> Path:
@@ -355,6 +436,7 @@ def main() -> int:
         print(f"收集到分类: geosite {sorted(geosite)}")
         print(f"收集到分类: geoip {sorted(geoip)}")
         srs_paths = check_srs(repo, srs_dir, geosite, geoip)
+        check_dat_assertions(asset_dir, srs_dir, geosite, geoip)
 
         if not args.skip_xray:
             xray_bin = Path(args.xray)

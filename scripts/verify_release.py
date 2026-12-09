@@ -1,0 +1,534 @@
+#!/usr/bin/env python3
+"""O4 独立验证器：只读线上已发布产物，裁决成品本身对不对。
+
+严格独立：不 import 仓库里任何其他脚本；protobuf 解析是这里
+自己写的最小实现（约 40 行），只用标准库 + urllib。
+
+查五件事：
+  1. 最新 Release 的 geoip.dat / geosite.dat（跟随重定向下载，
+     用同 Release 的 .sha256sum 校验）能下载且哈希对得上；
+  2. Release 的 manifest.json 与 release 分支的 manifest.json
+     比对 geoip_sha256 / geosite_sha256 / build_hash；
+  3. 路由 JSON 引用的每个 geosite:/geoip: 分类在 dat 里存在；
+  4. GitHub API 列出 release 分支 sing-box/rule-set-geosite/ 与
+     rule-set-geoip/ 的文件清单，核对使用分类（动态收集）的 .srs 都在
+     （其余分类只计数）；对使用分类的 .srs 用 Range 请求取前
+     4 字节核对 SRS 魔数；
+  5. template 的 version 非空，且三项 url 指向的正是刚取到的
+     三个路由文件；manifest 哈希与实际文件一致。
+  锚点抽查（可选 --xray）：给了就用线上 whitelist.json + 线上
+  dat 跑 tests/anchors.json 的子集——只跑 domain: 条目锚点，
+  不跑 resolve_to 与 IP 锚点，因为线上验证只关心“线上路由文件
+  对公开域名的判定”，固定解析的合成域名与裸 IP 不属于线上
+  路由文件本身的行为，留给构建内锚点（check_anchors.py）验；
+  没给 --xray 就跳过锚点部分并打印提示，但前面几项失败仍退出非零。
+
+用法：
+  python3 scripts/verify_release.py
+  python3 scripts/verify_release.py --release-tag 202612091244
+  python3 scripts/verify_release.py --xray ./tools/xray
+  python3 scripts/verify_release.py --routing-dir /tmp/tampered-routing
+"""
+
+import argparse
+import hashlib
+import json
+import os
+import re
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+SRS_MAGIC = b"SRS\x01"
+ROUTING_FILES = ("whitelist.json", "global.json", "blacklist.json")
+DNS_FILES = ("dns_v2ray_normal.json", "dns_singbox_normal.json",
+             "tun_singbox_dns.json")
+USER_AGENT = "verify_release.py"
+ANCHOR_LOG_RE = re.compile(r"accepted (?:tcp|udp):(\S+?):(\d+) "
+                           r"\[(direct|proxy|block)\]")
+
+
+def fail(msg: str) -> None:
+    print(f"verify_release.py: 失败: {msg}", file=sys.stderr)
+
+
+# --- 最小 protobuf 解析（本文件自己写，不复用仓库任何脚本） ---
+
+def _read_varint(data: bytes, pos: int):
+    result = 0
+    shift = 0
+    while True:
+        byte = data[pos]
+        pos += 1
+        result |= (byte & 0x7F) << shift
+        if not byte & 0x80:
+            return result, pos
+        shift += 7
+
+
+def _iter_fields(data: bytes, pos: int = 0, end: int | None = None):
+    end = len(data) if end is None else end
+    while pos < end:
+        tag, pos = _read_varint(data, pos)
+        field, wire = tag >> 3, tag & 7
+        if wire == 0:
+            value, pos = _read_varint(data, pos)
+            yield field, wire, value
+        elif wire == 2:
+            length, pos = _read_varint(data, pos)
+            yield field, wire, data[pos:pos + length]
+            pos += length
+        else:
+            raise ValueError(f"不支持的 protobuf 线型: {wire}")
+
+
+def parse_geosite(data: bytes) -> dict[str, list[tuple[int, str]]]:
+    """geosite.dat -> {小写分类名: [(类型, 域名), ...]}。类型 2 Domain、3 Full。"""
+    cats: dict[str, list[tuple[int, str]]] = {}
+    for field, wire, value in _iter_fields(data):
+        if field != 1 or wire != 2:
+            raise ValueError(f"geosite.dat 顶层字段异常: field={field} wire={wire}")
+        code = None
+        domains: list[tuple[int, str]] = []
+        for f2, _w2, v2 in _iter_fields(value):
+            if f2 == 1:
+                code = v2.decode("utf-8")
+            elif f2 == 2:
+                dtype = None
+                dval = None
+                for f3, _w3, v3 in _iter_fields(v2):
+                    if f3 == 1:
+                        dtype = v3
+                    elif f3 == 2:
+                        dval = v3.decode("utf-8")
+                if dtype is None or dval is None:
+                    raise ValueError("geosite.dat 里有缺字段的 Domain 条目")
+                domains.append((dtype, dval.lower()))
+        if code is None:
+            raise ValueError("geosite.dat 里有缺 country_code 的分类")
+        cats[code.lower()] = domains
+    if not cats:
+        raise ValueError("geosite.dat 解析出 0 个分类")
+    return cats
+
+
+def parse_geoip(data: bytes) -> dict[str, int]:
+    """geoip.dat -> {小写分类名: CIDR 条数}（只计数，不展开地址）。"""
+    cats: dict[str, int] = {}
+    for field, wire, value in _iter_fields(data):
+        if field != 1 or wire != 2:
+            raise ValueError(f"geoip.dat 顶层字段异常: field={field} wire={wire}")
+        code = None
+        count = 0
+        for f2, _w2, v2 in _iter_fields(value):
+            if f2 == 1:
+                code = v2.decode("utf-8")
+            elif f2 == 2:
+                count += 1
+        if code is None:
+            raise ValueError("geoip.dat 里有缺 country_code 的分类")
+        cats[code.lower()] = count
+    if not cats:
+        raise ValueError("geoip.dat 解析出 0 个分类")
+    return cats
+
+
+# --- HTTP 小工具 ---
+
+def http_get(url: str, headers: dict | None = None,
+             timeout: int = 60) -> bytes:
+    req = urllib.request.Request(url, headers={
+        "User-Agent": USER_AGENT, **(headers or {})})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return resp.read()
+    except urllib.error.HTTPError as exc:
+        raise ValueError(f"下载失败 HTTP {exc.code}: {url}") from exc
+    except (urllib.error.URLError, TimeoutError, OSError) as exc:
+        raise ValueError(f"下载失败: {url}: {exc}") from exc
+
+
+def http_get_prefix(url: str, n: int, headers: dict | None = None,
+                    timeout: int = 60) -> bytes:
+    """只读响应的前 n 字节就关掉：即使服务端忽略 Range 返回整个
+    文件，也不会把几 MB 的 .srs 全下载下来。"""
+    req = urllib.request.Request(url, headers={
+        "User-Agent": USER_AGENT, **(headers or {})})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return resp.read(n)
+    except urllib.error.HTTPError as exc:
+        raise ValueError(f"下载失败 HTTP {exc.code}: {url}") from exc
+    except (urllib.error.URLError, TimeoutError, OSError) as exc:
+        raise ValueError(f"下载失败: {url}: {exc}") from exc
+
+
+def github_api(url: str, token: str | None) -> object:
+    headers = {"Accept": "application/vnd.github+json"}
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    raw = http_get(url, headers=headers)
+    try:
+        return json.loads(raw.decode("utf-8"))
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"GitHub API 返回的不是 JSON: {url}: {exc}") from exc
+
+
+def sha256_hex(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+# --- 收集路由/DNS 引用的分类（本文件自己写） ---
+
+def collect_categories(routing: dict[str, object],
+                       dns_files: dict[str, object]
+                       ) -> tuple[set[str], set[str]]:
+    geosite: set[str] = set()
+    geoip: set[str] = set()
+
+    def add_domain(entry: str) -> None:
+        if entry.startswith("geosite:"):
+            geosite.add(entry[len("geosite:"):].split("@")[0])
+
+    def add_ip(entry: str) -> None:
+        if entry.startswith("geoip:"):
+            name = entry[len("geoip:"):].split("@")[0]
+            if not name.startswith("!"):
+                geoip.add(name)
+
+    for name in ROUTING_FILES:
+        rules = routing[name]
+        if not isinstance(rules, list):
+            raise ValueError(f"{name}: 顶层不是数组")
+        for rule in rules:
+            for entry in rule.get("domain", []):
+                add_domain(entry)
+            for entry in rule.get("ip", []):
+                add_ip(entry)
+    dns_xray = dns_files["dns_v2ray_normal.json"]
+    for server in dns_xray.get("servers", []):
+        if isinstance(server, dict):
+            for entry in server.get("domains", []):
+                add_domain(entry)
+            for entry in server.get("expectIPs", []):
+                add_ip(entry)
+    for name in ("dns_singbox_normal.json", "tun_singbox_dns.json"):
+        for rule in dns_files[name].get("rules", []):
+            for stem in rule.get("rule_set", []):
+                if stem.startswith("geosite-"):
+                    geosite.add(stem[len("geosite-"):])
+                elif stem.startswith("geoip-"):
+                    geoip.add(stem[len("geoip-"):])
+                else:
+                    raise ValueError(f"sing-box DNS rule_set 词干无法识别: {stem!r}")
+    if not geosite and not geoip:
+        raise ValueError("一个分类都没收集到，收集逻辑可能已失效")
+    return geosite, geoip
+
+
+# --- 锚点抽查（线上子集，本文件自己跑 Xray） ---
+
+def run_anchor_subset(xray_bin: Path, asset_dir: Path,
+                      whitelist: list, dns: dict, anchors_path: Path
+                      ) -> list[str]:
+    """只跑 domain: 条目锚点（不跑 resolve_to 与 IP 锚点，见模块 docstring）。"""
+    anchors = json.loads(anchors_path.read_text(encoding="utf-8"))
+    if isinstance(anchors, dict):
+        anchors = anchors["anchors"]
+    subset = [a for a in anchors
+              if a.get("kind", "domain") == "domain"
+              and not a.get("resolve_to")
+              and a.get("routing", "whitelist") == "whitelist"]
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    work = Path(tempfile.mkdtemp(prefix="verify-release-anchors-"))
+    xray_rules = []
+    for rule in whitelist:
+        item = {"outboundTag": rule["outboundTag"]}
+        for key in ("domain", "ip", "port", "network"):
+            if key in rule:
+                item[key] = rule[key]
+        xray_rules.append(item)
+    config = {
+        "log": {"loglevel": "warning",
+                "access": str(work / "access.log")},
+        "inbounds": [{"port": port, "listen": "127.0.0.1",
+                      "protocol": "socks", "settings": {"udp": True}}],
+        "outbounds": [{"tag": "proxy", "protocol": "freedom"},
+                      {"tag": "direct", "protocol": "freedom"},
+                      {"tag": "block", "protocol": "blackhole"}],
+        "routing": {"domainStrategy": "IPOnDemand", "rules": xray_rules},
+        "dns": dns,
+    }
+    cfg_path = work / "xray.json"
+    cfg_path.write_text(json.dumps(config, ensure_ascii=False, indent=2),
+                        encoding="utf-8")
+    env = dict(os.environ)
+    env["XRAY_LOCATION_ASSET"] = str(asset_dir)
+    log_path = work / "access.log"
+    failures: list[str] = []
+    proc = subprocess.Popen([str(xray_bin), "run", "-c", str(cfg_path)],
+                            env=env, stdout=subprocess.DEVNULL,
+                            stderr=subprocess.DEVNULL)
+    try:
+        deadline = time.time() + 20
+        while time.time() < deadline:
+            try:
+                with socket.create_connection(("127.0.0.1", port), timeout=1):
+                    break
+            except OSError:
+                time.sleep(0.25)
+        else:
+            return [f"Xray 20 秒内未在 127.0.0.1:{port} 上监听"]
+        for anchor in subset:
+            domain = anchor["domain"]
+            expect = anchor["expect"]
+            offset = log_path.stat().st_size if log_path.is_file() else 0
+            subprocess.run(["curl", "-sS", "--socks5-hostname",
+                            f"127.0.0.1:{port}", "--max-time", "15",
+                            "-o", "/dev/null", f"http://{domain}/"],
+                           capture_output=True, text=True, timeout=30)
+            time.sleep(0.3)
+            lines = []
+            if log_path.is_file():
+                lines = (log_path.read_bytes()[offset:]
+                         .decode("utf-8", errors="replace").splitlines())
+            tag = None
+            for line in lines:
+                m = ANCHOR_LOG_RE.search(line)
+                if m and m.group(1).lower() == domain.lower():
+                    tag = m.group(3)
+            if tag != expect:
+                failures.append(
+                    f"锚点 {domain}: 期望 {expect}，实际 {tag}")
+            else:
+                print(f"  锚点通过: {domain} -> {tag}")
+    finally:
+        if proc.poll() is None:
+            proc.terminate()
+            try:
+                proc.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait(timeout=10)
+    print(f"锚点抽查: {len(subset) - len(failures)}/{len(subset)} 条通过")
+    return failures
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="独立验证线上已发布产物")
+    parser.add_argument("--repo", default="johnnyliat/v2ray-rules-dat-enhanced",
+                        help="GitHub 仓库 owner/name")
+    parser.add_argument("--release-tag", default=None,
+                        help="指定 Release tag（默认最新 Release）")
+    parser.add_argument("--routing-dir", default=None,
+                        help="本地路由 JSON 目录（默认从 Raw 取线上文件）")
+    parser.add_argument("--xray", default=None, help="Xray 可执行文件（可选）")
+    parser.add_argument("--anchors", default="tests/anchors.json",
+                        help="锚点文件（默认仓库检出里的 tests/anchors.json）")
+    parser.add_argument("--github-token", default=None,
+                        help="GitHub API token（默认读 GH_TOKEN 环境变量）")
+    args = parser.parse_args()
+
+    token = args.github_token or os.environ.get("GH_TOKEN")
+    repo = args.repo
+    failures: list[str] = []
+
+    def check(label: str, ok: bool, detail: str = "") -> None:
+        print(f"[{'PASS' if ok else 'FAIL'}] {label}"
+              + (f": {detail}" if detail else ""))
+        if not ok:
+            failures.append(label + (f": {detail}" if detail else ""))
+
+    try:
+        with tempfile.TemporaryDirectory(prefix="verify-release-") as tmp:
+            asset_dir = Path(tmp)
+            if args.release_tag:
+                base = (f"https://github.com/{repo}/releases/download/"
+                        f"{args.release_tag}")
+                tag = args.release_tag
+            else:
+                base = (f"https://github.com/{repo}/releases/latest/download")
+                tag = "latest"
+            # 1. 最新 Release 的 dat：跟随重定向下载 + .sha256sum 校验。
+            dats: dict[str, bytes] = {}
+            for name in ("geoip.dat", "geosite.dat"):
+                dats[name] = http_get(f"{base}/{name}")
+                (asset_dir / name).write_bytes(dats[name])
+                want = http_get(f"{base}/{name}.sha256sum").decode(
+                    "utf-8").split()[0]
+                actual = sha256_hex(dats[name])
+                check(f"Release {name} SHA256 校验", want == actual,
+                      f"期望 {want} / 实际 {actual}")
+            geosite = parse_geosite(dats["geosite.dat"])
+            geoip = parse_geoip(dats["geoip.dat"])
+            print(f"线上 dat: geosite {len(geosite)} 个分类，"
+                  f"geoip {len(geoip)} 个分类")
+
+            # 2. Release 与 release 分支的 manifest 比对。
+            release_manifest = json.loads(
+                http_get(f"{base}/manifest.json").decode("utf-8"))
+            branch_manifest = json.loads(http_get(
+                "https://raw.githubusercontent.com/"
+                f"{repo}/release/manifest.json").decode("utf-8"))
+            for key in ("geoip_sha256", "geosite_sha256", "build_hash"):
+                check(f"manifest 一致: {key}",
+                      release_manifest.get(key) == branch_manifest.get(key),
+                      f"Release {release_manifest.get(key)} / "
+                      f"分支 {branch_manifest.get(key)}")
+            check("manifest geoip_sha256 与实际 geoip.dat 一致",
+                  release_manifest.get("geoip_sha256")
+                  == sha256_hex(dats["geoip.dat"]))
+            check("manifest geosite_sha256 与实际 geosite.dat 一致",
+                  release_manifest.get("geosite_sha256")
+                  == sha256_hex(dats["geosite.dat"]))
+
+            # 3. 路由 JSON 与 DNS 文件（线上 Raw，或本地 --routing-dir）。
+            raw_main = f"https://raw.githubusercontent.com/{repo}/main/v2rayN"
+            routing: dict[str, object] = {}
+            dns_files: dict[str, object] = {}
+            if args.routing_dir:
+                rdir = Path(args.routing_dir)
+                for name in ROUTING_FILES + ("template.json",):
+                    routing[name] = json.loads(
+                        (rdir / name).read_text(encoding="utf-8"))
+                # DNS 文件仍从线上取（--routing-dir 只替换路由文件）。
+                for name in DNS_FILES:
+                    dns_files[name] = json.loads(
+                        http_get(f"{raw_main}/{name}").decode("utf-8"))
+            else:
+                for name in ROUTING_FILES + ("template.json",):
+                    routing[name] = json.loads(
+                        http_get(f"{raw_main}/{name}").decode("utf-8"))
+                for name in DNS_FILES:
+                    dns_files[name] = json.loads(
+                        http_get(f"{raw_main}/{name}").decode("utf-8"))
+            geosite_used, geoip_used = collect_categories(routing, dns_files)
+            print(f"使用分类: geosite {len(geosite_used)} 个，"
+                  f"geoip {len(geoip_used)} 个")
+            for name in sorted(geosite_used):
+                check(f"路由引用的 geosite:{name} 在 dat 里存在",
+                      name in geosite)
+            for name in sorted(geoip_used):
+                check(f"路由引用的 geoip:{name} 在 dat 里存在",
+                      name in geoip)
+
+            # 4. release 分支 SRS 清单（GitHub API）+ 使用分类魔数。
+            listing: dict[str, list[str]] = {}
+            for kind in ("geosite", "geoip"):
+                url = (f"https://api.github.com/repos/{repo}/contents/"
+                       f"sing-box/rule-set-{kind}?ref=release&per_page=100")
+                items = github_api(url, token)
+                if isinstance(items, dict) and items.get("message"):
+                    raise ValueError(
+                        f"GitHub API 列清单失败: {items.get('message')}")
+                names = [it["name"] for it in items if it.get("type") == "file"]
+                # API 分页：per_page=100 可能不够，继续翻页直到取完。
+                page = 2
+                while len(items) == 100:
+                    more = github_api(url + f"&page={page}", token)
+                    if isinstance(more, dict):
+                        raise ValueError(
+                            f"GitHub API 翻页失败: {more.get('message')}")
+                    if not more:
+                        break
+                    names += [it["name"] for it in more
+                              if it.get("type") == "file"]
+                    items = more
+                    page += 1
+                listing[kind] = names
+                print(f"release 分支 rule-set-{kind}: {len(names)} 个文件")
+            srs_total = len(listing["geosite"]) + len(listing["geoip"])
+            check("manifest srs_total_count 与分支文件数一致",
+                  release_manifest.get("srs_total_count") == srs_total,
+                  f"manifest {release_manifest.get('srs_total_count')} / "
+                  f"分支 {srs_total}")
+            raw_rel = f"https://raw.githubusercontent.com/{repo}/release/sing-box"
+            for name in sorted(geosite_used):
+                fname = f"geosite-{name}.srs"
+                present = fname in listing["geosite"]
+                check(f"SRS 存在: {fname}", present)
+                if present:
+                    first4 = http_get_prefix(
+                        f"{raw_rel}/rule-set-geosite/{fname}", 4,
+                        headers={"Range": "bytes=0-3"})
+                    check(f"SRS 魔数正确: {fname}", first4 == SRS_MAGIC,
+                          f"前 4 字节 {first4!r}")
+            for name in sorted(geoip_used):
+                fname = f"geoip-{name}.srs"
+                present = fname in listing["geoip"]
+                check(f"SRS 存在: {fname}", present)
+                if present:
+                    first4 = http_get_prefix(
+                        f"{raw_rel}/rule-set-geoip/{fname}", 4,
+                        headers={"Range": "bytes=0-3"})
+                    check(f"SRS 魔数正确: {fname}", first4 == SRS_MAGIC,
+                          f"前 4 字节 {first4!r}")
+
+            # 5. template 版本与 url 指向。
+            template = routing["template.json"]
+            version = template.get("version")
+            check("template version 非空", bool(version), f"version={version!r}")
+            check("template routingItems 为 3 项",
+                  len(template.get("routingItems", [])) == 3,
+                  f"实际 {len(template.get('routingItems', []))} 项")
+            want_urls = {
+                "绕过大陆": f"{raw_main}/whitelist.json",
+                "全局代理": f"{raw_main}/global.json",
+                "仅被墙代理": f"{raw_main}/blacklist.json",
+            }
+            for item in template.get("routingItems", []):
+                remarks = item.get("remarks")
+                if remarks in want_urls:
+                    check(f"template {remarks} 的 url 指向线上路由文件",
+                          item.get("url") == want_urls[remarks],
+                          f"url={item.get('url')!r}")
+            print(f"Release tag: {tag}，"
+                  f"manifest built_at_utc={release_manifest.get('built_at_utc')}")
+
+            # 6. 锚点抽查（可选 --xray）。
+            if args.xray:
+                xray_bin = Path(args.xray)
+                if not xray_bin.is_file():
+                    check("锚点抽查: Xray 可执行文件存在", False,
+                          f"找不到 {xray_bin}")
+                else:
+                    anchors_path = Path(args.anchors)
+                    if not anchors_path.is_file():
+                        anchors_path = (Path(__file__).resolve().parent.parent
+                                        / "tests" / "anchors.json")
+                    anchor_failures = run_anchor_subset(
+                        xray_bin, asset_dir,
+                        routing["whitelist.json"],
+                        dns_files["dns_v2ray_normal.json"], anchors_path)
+                    for item in anchor_failures:
+                        failures.append(f"锚点抽查: {item}")
+                    if anchor_failures:
+                        print("[FAIL] 锚点抽查（线上 whitelist 子集）: "
+                              f"{len(anchor_failures)} 条不符")
+                    else:
+                        print("[PASS] 锚点抽查（线上 whitelist 子集）: 全部通过")
+            else:
+                print("提示: 未传 --xray，跳过锚点抽查；"
+                      "前面几项失败仍会退出非零。")
+    except ValueError as exc:
+        fail(str(exc))
+        return 1
+
+    if failures:
+        print(f"verify_release.py: {len(failures)} 项失败")
+        for item in failures:
+            print(f"  - {item}")
+        return 1
+    print("verify_release.py: 全部通过")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

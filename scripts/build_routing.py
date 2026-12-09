@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""从 custom-direct.txt / custom-proxy.txt 生成 v2rayN 路由 JSON。
+"""从 custom-direct.txt / custom-proxy.txt / custom-block.txt 生成 v2rayN 路由 JSON。
 
-唯一源头是仓库根目录的两个 custom 文件；v2rayN/*.json 全部由
+唯一源头是仓库根目录的三个 custom 文件；v2rayN/*.json 全部由
 本脚本生成，禁止手改。生成是确定性的：同一份输入两次运行
-输出逐字节相同。
+输出逐字节相同。手动拦截（custom-block.txt）非空时，在三套路由里
+都插在广告拦截之后、局域网规则之前；空文件时不出现该规则。
 
 分流（白名单，首条命中即执行；域名规则在前、IP 规则在后）：
   域名在前是为了少解析：IPOnDemand 走到 IP 规则时才解析域名，
@@ -26,15 +27,31 @@
 
 模板版本规则：v2rayN 导入路由模板时，同版本前缀已存在就直接跳过、
   导入后 Url 被清空、再导是追加不是覆盖。所以 TEMPLATE_VERSION
-  每次改路由规则必须升一版（当前 CNv2），否则客户端收不到改动；
+  每次改路由规则必须升一版（当前 CNv4），否则客户端收不到改动；
   改手动规则后要在 v2rayN 里重新导入一次，并删掉旧版本
-  （如 CNv1-绕过大陆）的路由项。
+  （如 CNv3-绕过大陆）的路由项。
+
+  注意：template.json 里故意不写 domainStrategy4Singbox。这个字段
+  是 v2.1 按第三份复审建议加的，只核实了“字段会被 v2rayN 读取”，
+  没核查 sing-box 的合法取值——这是 v2.1 的错。sing-box 的合法
+  domain strategy 只有 prefer_ipv4 / prefer_ipv6 / ipv4_only /
+  ipv6_only，"AsIs" 与 "IPOnDemand" 是 Xray / v2rayN 的概念，
+  不是 sing-box 的值。v2rayN 的 SingboxRoutingService.cs 在全局
+  DomainStrategy == IPOnDemand 时插一条 resolve 规则，其 strategy
+  取当前路由项的 DomainStrategy4Singbox（非空即用）；填了 "AsIs"
+  就生成 {"action": "resolve", "strategy": "AsIs"}，sing-box 直接
+  FATAL（unknown domain strategy: AsIs），核心死亡、代理全断。
+  删键后该字段在 v2rayN 里是 NULL，resolve 规则变回裸的
+  {"action": "resolve"}，IPOnDemand 预解析照常工作——Linux 版
+  v2rayN 7.25.6 实机已证实（2026-12-09 复测）。
 
 校验（任一项失败即退出非零，CI 构建随之失败）：
   - 手动规则在 whitelist.json 里原样出现且顺序正确；
-  - 直连与代理手动规则无重叠、无重复；
+  - 直连、代理、拦截三套手动规则之间无重叠、无重复；
   - 不含 geosite:category-games@cn（@cn 不得翻代理为直连）；
-  - 不含 geosite:adobe（li 的规则是 adobe 拦截，不是直连）；
+  - geosite:adobe 不得进直连/代理规则（li 的规则是 adobe 拦截，
+    不是直连；block 规则里的 adobe 条目本身就是拦截，放行）；
+  - 手动拦截规则与 custom-block.txt 一致，空文件时不出现该规则；
   - outboundTag 只允许 proxy / direct / block（小写）。
 """
 
@@ -54,28 +71,25 @@ FORBIDDEN_SUBSTRINGS = ("category-games@cn",)
 FORBIDDEN_EXACT = {"geosite:adobe", "domain:adobe"}
 
 # 路由模板版本：每次改路由规则必须升一版，见模块 docstring。
-TEMPLATE_VERSION = "CNv2"
+TEMPLATE_VERSION = "CNv4"
 REPO = "johnnyliat/v2ray-rules-dat-enhanced"
 TEMPLATE_ITEMS = [
     {
         "remarks": "绕过大陆",
         "file": "whitelist.json",
         "domainStrategy": "IPOnDemand",
-        "domainStrategy4Singbox": "IPOnDemand",
         "finalOutboundTag": "proxy",
     },
     {
         "remarks": "全局代理",
         "file": "global.json",
         "domainStrategy": "AsIs",
-        "domainStrategy4Singbox": "AsIs",
         "finalOutboundTag": "proxy",
     },
     {
         "remarks": "仅被墙代理",
         "file": "blacklist.json",
         "domainStrategy": "AsIs",
-        "domainStrategy4Singbox": "AsIs",
         "finalOutboundTag": "direct",
     },
 ]
@@ -129,6 +143,84 @@ CN_DNS_DOMAINS = [
     "domain:onedns.net",
 ]
 
+# 境外公共 DNS 的 IP 与域名：黑名单里走代理，写死在脚本里（不是手动规则，
+# 是从 v2rayN 官方黑名单 sample（2dust/v2rayCustomRoutingList
+# custom_routing_rules_blacklist）原文逐字抄录的 60 个 IP 与 8 个域名，
+# 顺序与原文一致）。
+# 来源：https://raw.githubusercontent.com/2dust/v2rayCustomRoutingList/master/custom_routing_rules_blacklist
+FOREIGN_DNS_IPS = [
+    "1.1.1.1",
+    "1.0.0.1",
+    "2606:4700:4700::1111",
+    "2606:4700:4700::1001",
+    "1.1.1.2",
+    "1.0.0.2",
+    "2606:4700:4700::1112",
+    "2606:4700:4700::1002",
+    "1.1.1.3",
+    "1.0.0.3",
+    "2606:4700:4700::1113",
+    "2606:4700:4700::1003",
+    "8.8.8.8",
+    "8.8.4.4",
+    "2001:4860:4860::8888",
+    "2001:4860:4860::8844",
+    "94.140.14.14",
+    "94.140.15.15",
+    "2a10:50c0::ad1:ff",
+    "2a10:50c0::ad2:ff",
+    "94.140.14.15",
+    "94.140.15.16",
+    "2a10:50c0::bad1:ff",
+    "2a10:50c0::bad2:ff",
+    "94.140.14.140",
+    "94.140.14.141",
+    "2a10:50c0::1:ff",
+    "2a10:50c0::2:ff",
+    "208.67.222.222",
+    "208.67.220.220",
+    "2620:119:35::35",
+    "2620:119:53::53",
+    "208.67.222.123",
+    "208.67.220.123",
+    "2620:119:35::123",
+    "2620:119:53::123",
+    "9.9.9.9",
+    "149.112.112.112",
+    "2620:fe::9",
+    "2620:fe::fe",
+    "9.9.9.11",
+    "149.112.112.11",
+    "2620:fe::11",
+    "2620:fe::fe:11",
+    "9.9.9.10",
+    "149.112.112.10",
+    "2620:fe::10",
+    "2620:fe::fe:10",
+    "77.88.8.8",
+    "77.88.8.1",
+    "2a02:6b8::feed:0ff",
+    "2a02:6b8:0:1::feed:0ff",
+    "77.88.8.88",
+    "77.88.8.2",
+    "2a02:6b8::feed:bad",
+    "2a02:6b8:0:1::feed:bad",
+    "77.88.8.7",
+    "77.88.8.3",
+    "2a02:6b8::feed:a11",
+    "2a02:6b8:0:1::feed:a11",
+]
+FOREIGN_DNS_DOMAINS = [
+    "domain:cloudflare-dns.com",
+    "domain:one.one.one.one",
+    "domain:dns.google",
+    "domain:adguard-dns.com",
+    "domain:opendns.com",
+    "domain:umbrella.com",
+    "domain:quad9.net",
+    "domain:yandex.net",
+]
+
 
 def rule(tag, remarks, **fields):
     item = {"outboundTag": tag, "enabled": True, "remarks": remarks}
@@ -136,7 +228,7 @@ def rule(tag, remarks, **fields):
     return item
 
 
-def read_custom(path: Path) -> list[str]:
+def read_custom(path: Path, allow_empty: bool = False) -> list[str]:
     entries: list[str] = []
     for lineno, raw in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
         line = raw.strip()
@@ -147,14 +239,19 @@ def read_custom(path: Path) -> list[str]:
         if line in entries:
             raise ValueError(f"{path.name}:{lineno}: 重复条目: {line!r}")
         entries.append(line)
-    if not entries:
+    if not entries and not allow_empty:
         raise ValueError(f"{path.name}: 为空，至少需要一条手动规则")
     return entries
 
 
-def build_whitelist(direct: list[str], proxy: list[str]) -> list[dict]:
-    return [
+def build_whitelist(direct: list[str], proxy: list[str],
+                    block: list[str] | None = None) -> list[dict]:
+    rules = [
         rule("block", "广告拦截", domain=["geosite:category-ads-all"]),
+    ]
+    if block:
+        rules.append(rule("block", "手动拦截", domain=list(block)))
+    rules += [
         rule("block", "阻断UDP443禁QUIC", port="443", network="udp"),
         rule("direct", "局域网域名直连", domain=["geosite:private"]),
         rule("direct", "手动直连", domain=list(direct)),
@@ -171,34 +268,72 @@ def build_whitelist(direct: list[str], proxy: list[str]) -> list[dict]:
         rule("direct", "国内IP直连（IPOnDemand：走到 IP 规则时才解析）", ip=["geoip:cn"]),
         rule("proxy", "其余全部代理", port="0-65535", network="tcp,udp"),
     ]
+    return rules
 
 
-def build_global() -> list[dict]:
-    return [
+def build_global(block: list[str] | None = None) -> list[dict]:
+    rules = [
         rule("block", "广告拦截", domain=["geosite:category-ads-all"]),
+    ]
+    if block:
+        rules.append(rule("block", "手动拦截", domain=list(block)))
+    rules += [
         rule("direct", "局域网域名直连", domain=["geosite:private"]),
         rule("direct", "局域网IP直连", ip=["geoip:private"]),
         rule("proxy", "其余全部代理", port="0-65535", network="tcp,udp"),
     ]
+    return rules
 
 
-def build_blacklist() -> list[dict]:
-    return [
-        rule("proxy", "被墙域名代理", domain=["geosite:gfw", "geosite:greatfire"]),
+def build_blacklist(block: list[str] | None = None) -> list[dict]:
+    # 顺序按 v2rayN 官方黑名单 sample 原文（2dust/v2rayCustomRoutingList
+    # custom_routing_rules_blacklist），只在两处与原文不同：
+    #  - 第 2 条“广告拦截”是 li 的第 1 层，原文没有，保留；
+    #  - “手动拦截”插在广告拦截之后、局域网规则之前（与另两套一致）。
+    # 注意：将来若把 apple-cn/google-cn 的直连主张加进黑名单，
+    # 必须排在 geoip:google 代理之前，否则首条命中就被代理走了。
+    rules = [
+        rule("direct", "bittorrent直连", protocol=["bittorrent"]),
         rule("block", "广告拦截", domain=["geosite:category-ads-all"]),
-        rule("direct", "局域网域名直连", domain=["geosite:private"]),
-        rule("proxy", "Telegram代理", ip=["geoip:telegram"]),
+    ]
+    if block:
+        rules.append(rule("block", "手动拦截", domain=list(block)))
+    rules += [
+        rule("proxy", "api.ip.sb代理", domain=["api.ip.sb"]),
+        rule("proxy", "Google cn代理",
+             domain=["domain:googleapis.cn", "domain:gstatic.com"]),
+        rule("block", "阻断UDP443禁QUIC", port="443", network="udp"),
         rule("direct", "局域网IP直连", ip=["geoip:private"]),
+        rule("direct", "局域网域名直连", domain=["geosite:private"]),
+        rule("proxy", "境外公共DNS IP代理", ip=list(FOREIGN_DNS_IPS)),
+        rule("proxy", "境外公共DNS域名代理", domain=list(FOREIGN_DNS_DOMAINS)),
+        rule("proxy", "geoip IP代理", ip=[
+            "geoip:facebook",
+            "geoip:fastly",
+            "geoip:google",
+            "geoip:netflix",
+            "geoip:telegram",
+            "geoip:twitter",
+        ]),
+        rule("proxy", "被墙域名代理", domain=["geosite:gfw", "geosite:greatfire"]),
         rule("direct", "其余全部直连", port="0-65535", network="tcp,udp"),
     ]
+    return rules
 
 
-def verify(name: str, rules: list[dict], direct: list[str], proxy: list[str]) -> None:
+def verify(name: str, rules: list[dict], direct: list[str], proxy: list[str],
+           block: list[str] | None = None) -> None:
+    block = block or []
     text = json.dumps(rules, ensure_ascii=False)
     for bad in FORBIDDEN_SUBSTRINGS:
         if bad in text:
             raise ValueError(f"{name}: 含禁用内容 {bad!r}")
+    # adobe 精确匹配只查 direct/proxy 规则：li 的规则是“adobe 拦截、
+    # 不是直连”，禁的是 adobe 进直连/代理；block 规则里的 adobe 条目
+    # 本身就是拦截，放行（否则手动拦截永远加不进 adobe）。
     for rule in rules:
+        if rule.get("outboundTag") not in ("direct", "proxy"):
+            continue
         for key in ("domain", "ip"):
             for entry in rule.get(key, []):
                 if entry in FORBIDDEN_EXACT:
@@ -211,6 +346,23 @@ def verify(name: str, rules: list[dict], direct: list[str], proxy: list[str]) ->
             vals = item.get(key, [])
             if len(vals) != len(set(vals)):
                 raise ValueError(f"{name}[{i}]: {key} 有重复条目")
+    # 手动拦截规则与 custom-block.txt 一致：非空时有且仅有一条、
+    # 内容一致；空文件时三套路由里都不出现这条规则。
+    block_rules = [r for r in rules if r["remarks"] == "手动拦截"]
+    if block:
+        if len(block_rules) != 1 or block_rules[0].get("domain") != block:
+            raise ValueError(f"{name}: 手动拦截与 custom-block.txt 不一致")
+        if block_rules[0].get("outboundTag") != "block":
+            raise ValueError(f"{name}: 手动拦截的 outboundTag 不是 block")
+        # 手动拦截必须紧跟广告拦截、排在局域网规则之前。
+        remarks = [r["remarks"] for r in rules]
+        if remarks.index("手动拦截") != remarks.index("广告拦截") + 1:
+            raise ValueError(f"{name}: 手动拦截位置不对，应紧跟广告拦截")
+    elif block_rules:
+        raise ValueError(f"{name}: custom-block.txt 为空却有手动拦截规则")
+    order = [r["remarks"] for r in rules]
+    if block:
+        order = [o for o in order if o != "手动拦截"]
     if name == "whitelist.json":
         manual_direct = next(
             r for r in rules if r["remarks"] == "手动直连")
@@ -220,7 +372,6 @@ def verify(name: str, rules: list[dict], direct: list[str], proxy: list[str]) ->
             raise ValueError("whitelist.json: 手动直连与 custom-direct.txt 不一致")
         if manual_proxy["domain"] != proxy:
             raise ValueError("whitelist.json: 手动代理与 custom-proxy.txt 不一致")
-        order = [r["remarks"] for r in rules]
         expected = [
             "广告拦截", "阻断UDP443禁QUIC", "局域网域名直连",
             "手动直连", "手动代理", "中国公共DNS直连",
@@ -231,23 +382,52 @@ def verify(name: str, rules: list[dict], direct: list[str], proxy: list[str]) ->
         ]
         if order != expected:
             raise ValueError(f"whitelist.json: 规则顺序不对: {order}")
+    elif name == "global.json":
+        expected = [
+            "广告拦截", "局域网域名直连", "局域网IP直连", "其余全部代理",
+        ]
+        if order != expected:
+            raise ValueError(f"global.json: 规则顺序不对: {order}")
+    elif name == "blacklist.json":
+        expected = [
+            "bittorrent直连", "广告拦截", "api.ip.sb代理", "Google cn代理",
+            "阻断UDP443禁QUIC", "局域网IP直连", "局域网域名直连",
+            "境外公共DNS IP代理", "境外公共DNS域名代理", "geoip IP代理",
+            "被墙域名代理", "其余全部直连",
+        ]
+        if order != expected:
+            raise ValueError(f"blacklist.json: 规则顺序不对: {order}")
+        # 境外公共 DNS IP / 域名逐项与官方 sample 原文一致。
+        dns_ip = next(r for r in rules if r["remarks"] == "境外公共DNS IP代理")
+        if dns_ip.get("ip") != FOREIGN_DNS_IPS:
+            raise ValueError("blacklist.json: 境外公共DNS IP 与官方 sample 不一致")
+        dns_domain = next(
+            r for r in rules if r["remarks"] == "境外公共DNS域名代理")
+        if dns_domain.get("domain") != FOREIGN_DNS_DOMAINS:
+            raise ValueError("blacklist.json: 境外公共DNS域名与官方 sample 不一致")
 
 
 def build_template() -> dict:
     """生成 v2rayN/template.json：三套路由的入口 + 版本号。
 
-    domainStrategy / domainStrategy4Singbox 驼峰键名能被 v2rayN
-    正确解析（JsonUtils.PropertyNameCaseInsensitive = true）。
+    domainStrategy 驼峰键名能被 v2rayN 正确解析
+    （JsonUtils.PropertyNameCaseInsensitive = true）。
     全局代理与仅被墙代理用 AsIs：这两种模式不需要解析域名，
     只有绕过大陆用 IPOnDemand 探针。finalOutboundTag 写明兜底：
     v2rayN 导入时会把最后一条无条件兜底规则归一化成它，
     写死在这里与导入后的结果一致。
+
+    domainStrategy4Singbox 故意不写（见模块 docstring）：sing-box
+    的合法 domain strategy 只有 prefer_ipv4 / prefer_ipv6 /
+    ipv4_only / ipv6_only，Xray 风格的 "AsIs" / "IPOnDemand"
+    会让 v2rayN 生成的 resolve 规则带非法 strategy，导致
+    sing-box 启动即 FATAL。不写该键时 v2rayN 生成裸 resolve 规则，
+    全局 IPOnDemand 的预解析照常工作（Linux 7.25.6 实测证实）。
     """
     items = []
     for spec in TEMPLATE_ITEMS:
         items.append({
             "domainStrategy": spec["domainStrategy"],
-            "domainStrategy4Singbox": spec["domainStrategy4Singbox"],
             "finalOutboundTag": spec["finalOutboundTag"],
             "remarks": spec["remarks"],
             "url": ("https://raw.githubusercontent.com/"
@@ -264,11 +444,22 @@ def verify_template(template: dict) -> None:
     if not isinstance(items, list) or len(items) != len(TEMPLATE_ITEMS):
         raise ValueError("template.json: routingItems 数量不对")
     for spec, item in zip(TEMPLATE_ITEMS, items):
-        for key in ("domainStrategy", "domainStrategy4Singbox",
-                    "finalOutboundTag", "remarks"):
+        for key in ("domainStrategy", "finalOutboundTag", "remarks"):
             if item.get(key) != spec[key]:
                 raise ValueError(
                     f"template.json: {spec['remarks']} 的 {key} 不对: {item.get(key)!r}")
+        # 防回归：domainStrategy4Singbox 任一路由项非空即失败。
+        # sing-box 的合法 domain strategy 只有 prefer_ipv4 /
+        # prefer_ipv6 / ipv4_only / ipv6_only，Xray 风格的 "AsIs" /
+        # "IPOnDemand" 会让 v2rayN 生成的 resolve 规则带非法 strategy，
+        # sing-box 启动即 FATAL（2026-12-09 Linux 7.25.6 实测）。
+        # 缺键或空值放行：缺键时 v2rayN 生成裸 resolve 规则，预解析
+        # 照常工作，与 V4 内置项（该字段为 NULL）等同。
+        d4s = item.get("domainStrategy4Singbox")
+        if d4s:
+            raise ValueError(
+                f"template.json: {spec['remarks']} 的 domainStrategy4Singbox "
+                f"非空 {d4s!r}：sing-box 不认 Xray 风格的值，见模块 docstring")
         want_url = ("https://raw.githubusercontent.com/"
                     f"{REPO}/main/v2rayN/{spec['file']}")
         if item.get("url") != want_url:
@@ -277,10 +468,6 @@ def verify_template(template: dict) -> None:
         if item.get("domainStrategy") not in ("IPOnDemand", "IPIfNonMatch", "AsIs"):
             raise ValueError(
                 f"template.json: {spec['remarks']} 的 domainStrategy 非法")
-        if item.get("domainStrategy4Singbox") not in (
-                "IPOnDemand", "IPIfNonMatch", "AsIs"):
-            raise ValueError(
-                f"template.json: {spec['remarks']} 的 domainStrategy4Singbox 非法")
         if item.get("finalOutboundTag") not in ("proxy", "direct", "block"):
             raise ValueError(
                 f"template.json: {spec['remarks']} 的 finalOutboundTag 非法")
@@ -293,19 +480,25 @@ def dump(data) -> str:
 def main() -> int:
     direct = read_custom(ROOT / "custom-direct.txt")
     proxy = read_custom(ROOT / "custom-proxy.txt")
-    overlap = set(direct) & set(proxy)
-    if overlap:
-        raise ValueError(f"手动直连与手动代理冲突: {sorted(overlap)}")
+    block = read_custom(ROOT / "custom-block.txt", allow_empty=True)
+    # 直接 / 代理 / 拦截三者之间有重叠条目是矛盾，构建失败（fail-closed）。
+    for a, b, label in ((direct, proxy, "手动直连与手动代理"),
+                        (direct, block, "手动直连与手动拦截"),
+                        (proxy, block, "手动代理与手动拦截")):
+        overlap = set(a) & set(b)
+        if overlap:
+            raise ValueError(f"{label}冲突: {sorted(overlap)}")
 
     outputs = {
-        "whitelist.json": build_whitelist(direct, proxy),
-        "global.json": build_global(),
-        "blacklist.json": build_blacklist(),
+        "whitelist.json": build_whitelist(direct, proxy, block),
+        "global.json": build_global(block),
+        "blacklist.json": build_blacklist(block),
     }
     for name, rules in outputs.items():
-        verify(name, rules, direct, proxy)
+        verify(name, rules, direct, proxy, block)
         (V2RAYN / name).write_text(dump(rules), encoding="utf-8")
-        print(f"{name}: {len(rules)} 条规则，手动直连 {len(direct)} 条，手动代理 {len(proxy)} 条")
+        print(f"{name}: {len(rules)} 条规则，手动直连 {len(direct)} 条，"
+              f"手动代理 {len(proxy)} 条，手动拦截 {len(block)} 条")
     template = build_template()
     verify_template(template)
     (V2RAYN / "template.json").write_text(dump(template), encoding="utf-8")

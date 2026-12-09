@@ -9,6 +9,19 @@
 # 格式：每行一条，domain: 前缀表示普通域名，geosite: 前缀表示
 # loyalsoldier 规则集里的分类。# 开头为注释。
 # 顺序即优先级：手动直连排在局域网之后、境外代理之前。
+#
+# domain:taobao.com 留着是 li 的决定：上游 geosite:cn 已直连，
+# 手动规则是冗余提醒，只作保险，不删。
+#
+# 以下条目为 2026-12-09 交叉验证缺口采纳：逐个打开首页确认是正常
+# 国内站才加，不确定的一个没加。每条后面的注释写明来源表。
+# chaipip.com（acl4ssr-chinadomain，IP 查询工具站，首页中文多数据源定位）
+# lizhi.io（acl4ssr-chinadomain，lizhi.shop 软件分销商，2014 年成立）
+# longbridgehk.com（felixonmars-accelerated-domains，长桥证券香港持牌券商）
+# chinaplay.store（acl4ssr-chinadomain，中文游戏商店，人民币标价）
+# letitfly.me（acl4ssr-chinadomain，中文银行卡/手机卡论坛，持续更新）
+# galaxymacau.com（felixonmars-accelerated-domains，澳门银河度假城官网）
+# lebo.top（v2fly-geolocation-cn，深圳乐播投屏官网，有粤 ICP 备）
 
 domain:taobao.com
 domain:linuxdo.org
@@ -16,3 +29,17 @@ domain:miuirom.org
 geosite:ifast
 domain:nxonearth.com
 domain:bestcf.fxxk.dedyn.io
+# acl4ssr-chinadomain 缺口采纳（2026-12-09）
+domain:chaipip.com
+# acl4ssr-chinadomain 缺口采纳（2026-12-09）
+domain:lizhi.io
+# felixonmars-accelerated-domains 缺口采纳（2026-12-09）
+domain:longbridgehk.com
+# acl4ssr-chinadomain 缺口采纳（2026-12-09）
+domain:chinaplay.store
+# acl4ssr-chinadomain 缺口采纳（2026-12-09）
+domain:letitfly.me
+# felixonmars-accelerated-domains 缺口采纳（2026-12-09）
+domain:galaxymacau.com
+# v2fly-geolocation-cn 缺口采纳（2026-12-09）
+domain:lebo.top
