@@ -7,6 +7,9 @@
 # 每行一条地址，# 开头为注释。地址按构建使用顺序排列。
 
 # Loyalsoldier 上游 Geo 数据（每天同步的 dat 与校验文件）
+# 构建在运行时先取上游最新 Release tag，再从该 tag 的地址下载，
+# 这里只登记 latest 形式的规范地址；build.yml 的检查步骤会把
+# tag 地址换算成 latest 形式再核对，manifest 记本次实际用的 tag。
 https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geoip.dat
 https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geoip.dat.sha256sum
 https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geosite.dat

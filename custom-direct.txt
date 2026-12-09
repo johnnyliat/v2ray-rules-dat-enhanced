@@ -23,11 +23,17 @@
 # galaxymacau.com（felixonmars-accelerated-domains，澳门银河度假城官网）
 # lebo.top（v2fly-geolocation-cn，深圳乐播投屏官网，有粤 ICP 备）
 
+# 淘宝：li 的决定留着，上游 geosite:cn 已直连，手动规则只作保险
 domain:taobao.com
+# LINUX DO 国内开发者社区，直连
 domain:linuxdo.org
+# 小米 / REDMI / POCO 官方固件下载站，直连
 domain:miuirom.org
+# iFAST 集团旗下基金平台（fundsupermart.com 等），li 的手动直连决定
 geosite:ifast
+# Nexitally 跨境网络服务站（国内 BGP 中继），li 的手动直连决定
 domain:nxonearth.com
+# li 自己的 Cloudflare 隧道域名，走直连
 domain:bestcf.fxxk.dedyn.io
 # acl4ssr-chinadomain 缺口采纳（2026-12-09）
 domain:chaipip.com
