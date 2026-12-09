@@ -61,6 +61,39 @@ jobs:
         with:
           go-version-file: ./geodat2srs/go.mod
 
+      # 上游地址清单检查（小火箭 mirrors.txt 规则的 v2rayN 版）：
+      # 构建实际用到的上游地址必须全部在 sources.txt 里，缺失就失败
+      # 并打印缺的是哪条；新增上游来源先改 sources.txt 再构建。
+      # 注意：geodat2srs 是 checkout 拉取的，这里核对它的仓库地址。
+      - name: Check sources.txt covers all upstream URLs
+        run: |
+          USED=(
+            "https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geoip.dat"
+            "https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geoip.dat.sha256sum"
+            "https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geosite.dat"
+            "https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geosite.dat.sha256sum"
+            "https://github.com/runetfreedom/geodat2srs"
+            "https://github.com/XTLS/Xray-core/releases/download/v${XRAY_VERSION}/Xray-linux-64.zip"
+            "https://github.com/XTLS/Xray-core/releases/download/v${XRAY_VERSION}/Xray-linux-64.zip.dgst"
+            "https://github.com/SagerNet/sing-box/releases/download/v${SINGBOX_VERSION}/sing-box-${SINGBOX_VERSION}-linux-amd64.tar.gz"
+            "https://raw.githubusercontent.com/v2fly/domain-list-community/master/data/geolocation-cn"
+            "https://raw.githubusercontent.com/felixonmars/dnsmasq-china-list/master/accelerated-domains.china.conf"
+            "https://raw.githubusercontent.com/ACL4SSR/ACL4SSR/master/Clash/ChinaDomain.list"
+          )
+          missing=0
+          for url in "${USED[@]}"; do
+            if ! grep -Fxq "$url" sources.txt; then
+              echo "sources.txt 缺少上游地址: $url"
+              missing=1
+            fi
+          done
+          if [ "$missing" -ne 0 ]; then
+            echo "新增上游来源时先加进 sources.txt 再构建。"
+            exit 1
+          fi
+          echo "sources.txt 覆盖全部 ${#USED[@]} 条上游地址。"
+        shell: bash
+
       - name: Download upstream dat files
         run: |
           mkdir -p ./publish
@@ -161,21 +194,30 @@ jobs:
           python3 scripts/verify_cores.py --srs-dir ./tmp/sing-box --asset-dir ./publish --xray ./tools/xray --singbox ./tools/sing-box
         shell: bash
 
+      # 上游交叉验证：三张外部国内域名表对照本次下载的 geosite.dat，
+      # 缺口只报告、不自动采纳；下载或解析失败则不发布。
+      # 报告写到仓库根目录 crosscheck-report.md，下一步自动提交回 main。
+      - name: Cross-check upstream coverage
+        if: env.SKIP_PUBLISH != 'true'
+        run: |
+          python3 scripts/crosscheck_upstream.py --geosite-dat ./publish/geosite.dat --out crosscheck-report.md
+        shell: bash
+
       # custom 改了但路由 JSON 没重新生成时，以前是 git diff 失败、
       # 整个构建失败、Geo 更新随之停掉。现在改成自动提交回 main：
       # 提交信息带 [skip ci]，不会触发新的构建；manifest 记 push 后 HEAD。
       - name: Commit regenerated routing JSON if changed
         if: env.SKIP_PUBLISH != 'true'
         run: |
-          if git diff --quiet -- v2rayN/whitelist.json v2rayN/global.json v2rayN/blacklist.json v2rayN/template.json; then
-            echo "路由 JSON 与提交文件一致，无需提交。"
+          if git diff --quiet -- v2rayN/whitelist.json v2rayN/global.json v2rayN/blacklist.json v2rayN/template.json crosscheck-report.md; then
+            echo "路由 JSON 与交叉验证报告无变化，无需提交。"
             echo "ROUTING_COMMIT=$GITHUB_SHA" >> "$GITHUB_ENV"
             exit 0
           fi
           git config --local user.name "github-actions[bot]"
           git config --local user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add v2rayN/whitelist.json v2rayN/global.json v2rayN/blacklist.json v2rayN/template.json
-          git commit -m "[skip ci] chore: regenerate routing JSON from custom rules"
+          git add v2rayN/whitelist.json v2rayN/global.json v2rayN/blacklist.json v2rayN/template.json crosscheck-report.md
+          git commit -m "[skip ci] chore: regenerate routing JSON and cross-check report"
           # 先直接推；main 在此期间被别人推过才走 fetch + rebase 重试。
           if ! git push origin HEAD:main; then
             git fetch origin main
