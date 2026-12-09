@@ -1,4 +1,5 @@
-# 每周健康检查：全部公开地址可达、全部 v2rayN JSON 合法。
+# 每周健康检查：全部公开地址可达、全部 v2rayN JSON 合法、
+# 最新 Release 与 release 分支的 manifest 版本一致。
 # 只检查，不改文件；失败时在 Actions 里可见，不自动改仓库。
 name: health
 
@@ -27,6 +28,8 @@ jobs:
           for u in \
             "https://github.com/johnnyliat/v2ray-rules-dat-enhanced/releases/latest/download/geoip.dat" \
             "https://github.com/johnnyliat/v2ray-rules-dat-enhanced/releases/latest/download/geosite.dat" \
+            "https://github.com/johnnyliat/v2ray-rules-dat-enhanced/releases/latest/download/manifest.json" \
+            "https://raw.githubusercontent.com/johnnyliat/v2ray-rules-dat-enhanced/release/manifest.json" \
             "https://raw.githubusercontent.com/johnnyliat/v2ray-rules-dat-enhanced/main/v2rayN/template.json" \
             "https://raw.githubusercontent.com/johnnyliat/v2ray-rules-dat-enhanced/main/v2rayN/whitelist.json" \
             "https://raw.githubusercontent.com/johnnyliat/v2ray-rules-dat-enhanced/main/v2rayN/global.json" \
@@ -42,4 +45,24 @@ jobs:
             curl --fail --retry 3 -sSL -o /dev/null "$u" || { echo "FAIL $u"; exit 1; }
             echo "OK $u"
           done
+        shell: bash
+
+      - name: Check Release and release branch manifests agree
+        run: |
+          curl --fail --retry 3 -sSL "https://github.com/johnnyliat/v2ray-rules-dat-enhanced/releases/latest/download/manifest.json" -o /tmp/release-manifest.json
+          curl --fail --retry 3 -sSL "https://raw.githubusercontent.com/johnnyliat/v2ray-rules-dat-enhanced/release/manifest.json" -o /tmp/branch-manifest.json
+          python3 - <<'PYEOF'
+          import json
+          from pathlib import Path
+
+          release = json.loads(Path("/tmp/release-manifest.json").read_text(encoding="utf-8"))
+          branch = json.loads(Path("/tmp/branch-manifest.json").read_text(encoding="utf-8"))
+          for key in ("geoip_sha256", "geosite_sha256", "build_hash"):
+              if release[key] != branch.get(key):
+                  raise SystemExit(
+                      f"manifest 不一致: {key} Release {release[key]} / 分支 {branch.get(key)}")
+              print(f"manifest 一致: {key}={release[key]}")
+          print(f"Release built_at_utc={release.get('built_at_utc')}，"
+                f"分支 built_at_utc={branch.get('built_at_utc')}")
+          PYEOF
         shell: bash
