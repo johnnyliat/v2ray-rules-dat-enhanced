@@ -21,6 +21,22 @@ flowchart TD
     G -->|"其他"| E
 ```
 
+## 与默认路由对比
+
+本项目是在 v2rayN 默认路由的基础上做优化补充，不是换一套分流逻辑：分流更准、DNS 尽量不走本地、再加一层广告拦截。下面是日常用的「绕过大陆」那套，对比的是 v2rayN 自带的默认规则。
+
+| 方面 | v2rayN 默认 | 本仓库 |
+|---|---|---|
+| 广告拦截 | 没有 | 第 1 条：`geosite:category-ads-all` 拦截 |
+| 手动规则 | 没有 | 直连、代理各一份，写在仓库文件里，改了就升版 |
+| 规则顺序 | IP 规则在域名规则前面：每个域名都要先解析，判的是解析出的 IP | 域名规则在前、IP 规则在后，域名在名单里就直接判，不用先解析 |
+| `.cn` / 苹果 / 谷歌国内域名 | 没有单独规则 | `geosite:tld-cn` 直连；`geosite:apple-cn`、`geosite:google-cn` 排在境外代理前面，直连 |
+| 境外域名 | 只有 `geosite:google` 单独走代理，其他境外域名靠兜底 | `geosite:geolocation-!cn`：全部境外域名走代理，域名直接判 |
+| 未知域名 | 解析后按 IP 判，国外 IP 靠兜底走代理 | 域名规则都没命中，才经代理 DoH 解析，按 IP 再判一次（中国 IP 直连，其他代理） |
+| 没动的部分 | 局域网直连、中国公共 DNS、UDP 443 拦截 | 原文保留，一字没改 |
+
+默认规则见 v2rayN 官方 sample（[ServiceLib/Sample/custom_routing_white](https://github.com/2dust/v2rayN/blob/master/v2rayN/ServiceLib/Sample/custom_routing_white)）。全局代理与仅被墙代理同样加了广告拦截。
+
 ## 特点
 
 - **三个地址填一次就能用**：Geo 文件、sing-box 规则集、路由模板都从这一个仓库拉取。
@@ -30,11 +46,11 @@ flowchart TD
 
 ## 选择版本
 
-| 预设 | 域名解析策略 | 兜底出口 | 规则数 | 适用 |
-|---|---|---|---|---|
-| 绕过大陆 | `IPOnDemand` | 代理 | 14 条 | 日常使用：国内直连、境外代理、未知域名按 IP 再判 |
-| 全局代理 | `AsIs` | 代理 | 4 条 | 除广告拦截与局域网直连外，全部走代理 |
-| 仅被墙代理 | `AsIs` | 直连 | 12 条 | 只有被墙域名与部分境外服务走代理，其余直连 |
+| 预设 | 域名解析策略 | 兜底 | 条数 | 适用 |
+|---|--- |:---:|:---:|---|
+| 绕过大陆 | `IPOnDemand` | 代理 | 14 | 日常使用：国内直连、境外代理、未知域名按 IP 再判 |
+| 全局代理 | `AsIs` | 代理 | 4 | 除广告拦截与局域网直连外，全部走代理 |
+| 仅被墙代理 | `AsIs` | 直连 | 12 | 只有被墙域名与部分境外服务走代理，其余直连 |
 
 ## 填写地址
 
@@ -95,24 +111,24 @@ https://raw.githubusercontent.com/johnnyliat/v2ray-rules-dat-enhanced/main/v2ray
 
 ## 规则优先级
 
-规则先命中先执行。白名单「绕过大陆」共 14 条，域名规则在前、IP 规则在后：走到 IP 规则时才解析域名，能由域名规则判定的连接不再解析；直接访问 IP 时前面的域名规则全跳过，IP 规则照样命中。
+规则从上到下，先命中先执行。白名单「绕过大陆」共 14 条，域名规则在前、IP 规则在后：走到 IP 规则时才解析域名，能由域名规则判定的连接不再解析；直接访问 IP 时前面的域名规则全跳过，IP 规则照样命中。
 
-| 优先级 | 动作 | 规则 |
-|---:|---|---|
-| 1 | 拦截 | `geosite:category-ads-all`（广告拦截） |
-| 2 | 拦截 | UDP 443（禁 QUIC） |
-| 3 | 直连 | 局域网域名 `geosite:private` |
-| 4 | 直连 | 手动直连（`custom-direct.txt`，13 条） |
-| 5 | 代理 | 手动代理（`custom-proxy.txt`，6 条） |
-| 6 | 直连 | 中国公共 DNS 域名（`domain:alidns.com`、`domain:doh.pub`、`domain:dot.pub`、`domain:360.cn`、`domain:onedns.net`，共 5 个） |
-| 7 | 直连 | `geosite:cn`（国内域名直连） |
-| 8 | 直连 | `geosite:tld-cn`（`.cn` 域名直连） |
-| 9 | 直连 | `geosite:apple-cn`、`geosite:google-cn`（排在境外代理前面） |
-| 10 | 代理 | `geosite:google`、`geosite:geolocation-!cn`（境外域名代理） |
-| 11 | 直连 | 局域网 IP `geoip:private` |
-| 12 | 直连 | 中国公共 DNS 的 IP（`223.5.5.5` 等 35 个，按 v2rayN 官方 V4 白名单原文） |
-| 13 | 直连 | `geoip:cn`（未知域名解析后按 IP 判断） |
-| 14 | 代理 | 其余全部（端口 `0-65535`） |
+| 动作 | 规则 |
+|:---:|---|
+| 拦截 | `geosite:category-ads-all`（广告拦截） |
+| 拦截 | UDP 443（禁 QUIC） |
+| 直连 | 局域网域名 `geosite:private` |
+| 直连 | 手动直连（`custom-direct.txt`，13 条） |
+| 代理 | 手动代理（`custom-proxy.txt`，6 条） |
+| 直连 | 中国公共 DNS 域名（`domain:alidns.com`、`domain:doh.pub`、`domain:dot.pub`、`domain:360.cn`、`domain:onedns.net`，共 5 个） |
+| 直连 | `geosite:cn`（国内域名直连） |
+| 直连 | `geosite:tld-cn`（`.cn` 域名直连） |
+| 直连 | `geosite:apple-cn`、`geosite:google-cn`（排在境外代理前面） |
+| 代理 | `geosite:google`、`geosite:geolocation-!cn`（境外域名代理） |
+| 直连 | 局域网 IP `geoip:private` |
+| 直连 | 中国公共 DNS 的 IP（`223.5.5.5` 等 35 个，按 v2rayN 官方 V4 白名单原文） |
+| 直连 | `geoip:cn`（未知域名解析后按 IP 判断） |
+| 代理 | 其余全部（端口 `0-65535`） |
 
 另两套路由：
 
@@ -162,10 +178,9 @@ flowchart TD
 
 ## 使用边界
 
-本项目侧重**降低不必要的 DNS 暴露与误分流**，不宣称零泄漏或零误判：
+本项目是在 v2rayN 默认路由的基础上做优化补充：分流更准、DNS 尽量不走本地、再加一层广告拦截。不宣称零泄漏或零误判：
 
-- **未知域名**：通过代理 DoH 得到用于 `geoip:cn` 判断的 IP，不保证直连时一定重新走国内 DNS，也不保证代理时一定进行第二次 VPS DNS 查询。
-- **CDN 与地理判断**：境外 DoH 取得的 IP 不一定是国内网络延迟最低的 CDN；中国 IP 不一定代表中国服务，反之亦然；以实际命中规则为准。
+- **未知域名**：通过代理 DoH 得到用于 `geoip:cn` 判断的 IP，不保证直连时一定重新走国内 DNS，也不保证代理时一定进行第二次 VPS DNS 查询。境外 DoH 拿到的 IP 不一定是国内延迟最低的 CDN；中国 IP 不一定代表中国服务，反之亦然；以实际命中规则为准。
 - **代理断开**：代理完全不可用时，未知域名可能打不开；已命中直连规则的不受影响。当前配置没有承诺所有失败都自动切换出口。
 - **系统与浏览器自带 DoH**：代理节点域名的解析、客户端自带 DoH、App 自行发起的 DNS、Private Relay 等有各自路径；客户端配置不能单独约束全部行为。
 - **sing-box 的条件**：模板里不再写 `domainStrategy4Singbox` 字段；sing-box 下未知域名按 IP 分流的条件是 v2rayN 全局「域名解析策略」设为 `IPOnDemand`（绕过大陆预设本身的 `domainStrategy` 已是 `IPOnDemand`）；全局设为 `AsIs` 时 sing-box 不解析域名，`geoip:cn` 判断失效。
