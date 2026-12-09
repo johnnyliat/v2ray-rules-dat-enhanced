@@ -12,6 +12,12 @@ on:
   schedule:
     - cron: "7 1 * * *" # 每天北京时间 09:07
   workflow_dispatch:
+    inputs:
+      force_publish:
+        description: "强制走完发布链并发布新 Release（内容不变也发布，用于手动全链验证）"
+        required: false
+        type: boolean
+        default: false
   push:
     branches: [main]
     paths:
@@ -157,6 +163,11 @@ jobs:
 
       - name: Check whether upstream or build changed
         run: |
+          if [ "${{ inputs.force_publish }}" = "true" ]; then
+            echo "手动强制发布：跳过比对，走完发布链。"
+            echo "SKIP_PUBLISH=false" >> "$GITHUB_ENV"
+            exit 0
+          fi
           set +e
           mkdir -p ./prev
           gh release download --pattern 'geoip.dat.sha256sum' --pattern 'geosite.dat.sha256sum' --pattern 'manifest.json' --dir ./prev --clobber
