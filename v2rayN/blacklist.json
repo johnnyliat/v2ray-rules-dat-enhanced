@@ -26,10 +26,9 @@
   {
     "outboundTag": "proxy",
     "enabled": true,
-    "remarks": "Google cn代理",
+    "remarks": "代理Google",
     "domain": [
-      "domain:googleapis.cn",
-      "domain:gstatic.com"
+      "geosite:google"
     ]
   },
   {

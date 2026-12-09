@@ -56,7 +56,7 @@ flowchart LR
 
 - **绕过大陆**：日常用。相对官方加了广告拦截，域名规则提到 IP 规则前面，补了 `tld-cn` 与苹果/谷歌国内域名直连，境外域名用 `geolocation-!cn` 全代理；未知域名按 IP 再判。
 - **全局代理**：想让全部流量走代理时用。相对官方加了一条广告拦截，UDP 443 不再阻断（全部走代理，QUIC 也走代理）。
-- **仅被墙代理**：日常主要用国内服务、偶尔访问被墙网站时用。相对官方加了广告拦截；Google 只代理 `googleapis.cn` 与 `gstatic.com` 这两个国内域名，其余（bittorrent 直连、境外公共 DNS 与 geoip 代理、gfw 与 greatfire 代理、兜底直连）没动。
+- **仅被墙代理**：日常主要用国内服务、偶尔访问被墙网站时用。相对官方只加了一条广告拦截，其余一样。
 
 ## 填写地址
 
@@ -87,7 +87,7 @@ https://raw.githubusercontent.com/johnnyliat/v2ray-rules-dat-enhanced/main/v2ray
 ## 使用步骤
 
 1. 先填地址：上面三个框分别填好，点更新；再把「自动更新 Geo 文件的间隔」设为 `24`（小时），Geo 和 sing-box 规则集就每天自己更新。
-2. 再导路由：打开「路由设置」，点「一键导入规则集」，会多出三套路由：`CNv4-绕过大陆`、`CNv4-全局代理`、`CNv4-仅被墙代理`。日常选绕过大陆。
+2. 再导路由：打开「路由设置」，点「一键导入规则集」，会多出三套路由：`CNv5-绕过大陆`、`CNv5-全局代理`、`CNv5-仅被墙代理`。日常选绕过大陆。
 3. 检查解析策略：路由设置顶部的「域名解析策略」，选绕过大陆用 `IPOnDemand`，选另外两套用 `AsIs`。绕过大陆靠它判断未知域名，另外两套不需要解析域名。
 4. DNS 不用动：默认就是简易 DNS，不用启用自定义 DNS。
 5. 选好节点，打开连接开关就能用。开 TUN 时在 v2rayN 里启用 TUN 模式，用的就是仓库里的 `.srs`；以后想整个切到 sing-box，也不用换仓库。
@@ -132,7 +132,7 @@ https://raw.githubusercontent.com/johnnyliat/v2ray-rules-dat-enhanced/main/v2ray
 另有 2 条维护者手动维护的直连、代理域名，排在第 3 条（局域网域名）之后，全套共 14 条。
 
 - **全局代理（4 条）**：广告拦截、局域网域名直连、局域网 IP 直连，其余全部代理。
-- **仅被墙代理（12 条）**：bittorrent 直连、广告拦截、`api.ip.sb` 与 Google 国内域名代理、境外公共 DNS（IP 与域名）代理、geoip（facebook、fastly、google、netflix、telegram、twitter）代理、gfw 与 greatfire 代理，其余全部直连。
+- **仅被墙代理（12 条）**：bittorrent 直连、广告拦截、`api.ip.sb` 与 Google 代理、境外公共 DNS（IP 与域名）代理、geoip（facebook、fastly、google、netflix、telegram、twitter）代理、gfw 与 greatfire 代理，其余全部直连。
 
 ## 自动更新与检查
 
@@ -164,7 +164,7 @@ flowchart LR
 
 ### 更新边界
 
-- 路由模板不会自己重新导入：版本号变了（比如 `CNv4` 升到 `CNv5`）要手动再点一次「一键导入规则集」。导入是追加不是覆盖，每点一次多一套，导入新版后删掉旧版那套。
+- 路由模板不会自己重新导入：版本号变了（比如 `CNv5` 升到 `CNv6`）要手动再点一次「一键导入规则集」。导入是追加不是覆盖，每点一次多一套，导入新版后删掉旧版那套。
 
 ### 交叉验证
 

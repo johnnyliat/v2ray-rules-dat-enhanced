@@ -326,6 +326,8 @@ def build_blacklist(block: list[str] | None = None) -> list[dict]:
     # custom_routing_rules_blacklist），只在两处与原文不同：
     #  - 第 2 条“广告拦截”是 li 的第 1 层，原文没有，保留；
     #  - “手动拦截”插在广告拦截之后、局域网规则之前（与另两套一致）。
+    # Google 用 geosite:google（官方原文），google.com 走代理；
+    # 不要只写 googleapis.cn/gstatic.com，那会漏掉 google.com。
     # 注意：将来若把 apple-cn/google-cn 的直连主张加进黑名单，
     # 必须排在 geoip:google 代理之前，否则首条命中就被代理走了。
     rules = [
@@ -336,8 +338,7 @@ def build_blacklist(block: list[str] | None = None) -> list[dict]:
         rules.append(rule("block", "手动拦截", domain=list(block)))
     rules += [
         rule("proxy", "api.ip.sb代理", domain=["api.ip.sb"]),
-        rule("proxy", "Google cn代理",
-             domain=["domain:googleapis.cn", "domain:gstatic.com"]),
+        rule("proxy", "代理Google", domain=["geosite:google"]),
         rule("block", "阻断UDP443禁QUIC", port="443", network="udp"),
         rule("direct", "局域网IP直连", ip=["geoip:private"]),
         rule("direct", "局域网域名直连", domain=["geosite:private"]),
@@ -426,7 +427,7 @@ def verify(name: str, rules: list[dict], direct: list[str], proxy: list[str],
             raise ValueError(f"global.json: 规则顺序不对: {order}")
     elif name == "blacklist.json":
         expected = [
-            "bittorrent直连", "广告拦截", "api.ip.sb代理", "Google cn代理",
+            "bittorrent直连", "广告拦截", "api.ip.sb代理", "代理Google",
             "阻断UDP443禁QUIC", "局域网IP直连", "局域网域名直连",
             "境外公共DNS IP代理", "境外公共DNS域名代理", "geoip IP代理",
             "被墙域名代理", "其余全部直连",
