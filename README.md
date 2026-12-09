@@ -233,6 +233,8 @@ flowchart TD
 
 [`keepalive.yml`](.github/workflows/keepalive.yml) 每月 1 号检查 main 分支最后一次提交时间，超过 45 天无提交就推一个空提交（`[skip ci]`，不触发构建），防止 GitHub 在仓库 60 天无活动后停用定时任务；45 天内有提交就什么都不做。
 
+**版本升级**：Xray、sing-box、geodat2srs 的版本是写死的，不是永远不升，而是不让它们在没人注意时自己变。三个版本号只在 [`build.yml`](.github/workflows/build.yml) 开头的 `env` 里（`XRAY_VERSION`、`SINGBOX_VERSION`、`GEODAT2SRS_REF`），升级就是改这三个值、推送一次：CI 会用新版内核重跑全部真实检查（`xray run -test`、`sing-box check`、实际启动、16 个分类核对），通过才发布新 Release，不通过就保留上一版，旧版继续能用。升版前先确认 v2rayN 当前版本支持该内核版本。
+
 ## 使用边界
 
 本项目侧重**降低不必要的 DNS 暴露与误分流**，不宣称零泄漏或零误判：
