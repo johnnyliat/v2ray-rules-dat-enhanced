@@ -476,13 +476,17 @@ def build_dns_singbox(direct: list[str], proxy: list[str],
     无须针对 TUN 特殊适配，不要删文件、不要另起一份。
     block 不用：路由已拦，DNS 里没有拦截规则。
 
-    domain: 条目去前缀填裸域名（sing-box 的 "domain" 是后缀
-    匹配）；geosite: 条目转成 rule_set 词干（geosite:meta →
-    "geosite-meta"）。"domain" 与 "rule_set" 写在同一条规则里
+    domain: 条目去前缀填裸域名（Xray 的 domain: 是后缀匹配，
+    对应 sing-box 的 "domain_suffix"；sing-box 的 "domain" 是
+    精确匹配、"domain_suffix" 才是后缀匹配，写错了子域名会漏判
+    ——2026-12-10 审计发现旧代码把 domain: 写成 domain，
+    www.ip.cn 会命中不了代理规则而落到 geosite-cn 走本地解析）；
+    geosite: 条目转成 rule_set 词干（geosite:meta →
+    "geosite-meta"）。"domain_suffix" 与 "rule_set" 写在同一条规则里
     是或的关系：geodat2srs 产的 SRS 都是单个默认规则、无 invert，
     按官方文档其字段会合并进外层规则、按 domain 组或逻辑匹配，
-    所以 domain 列表或 rule_set 任一命中即走该条规则——
-    ip.cn 只在 domain 列表里、geosite:meta 只在 rule_set 里，
+    所以 domain_suffix 列表或 rule_set 任一命中即走该条规则——
+    ip.cn 只在 domain_suffix 列表里、geosite:meta 只在 rule_set 里，
     两者都能命中远程规则（已用 decompile 逐个核实七个相关 SRS
     均为单条默认规则、无 invert）。
 
@@ -505,13 +509,13 @@ def build_dns_singbox(direct: list[str], proxy: list[str],
             "rcode": "NOERROR",
         },
         {
-            "domain": proxy_domains,
+            "domain_suffix": proxy_domains,
             "rule_set": proxy_rulesets,
             "server": "remote",
         },
         {
             "rule_set": DNS_SINGBOX_DOMESTIC_RULE_SETS + direct_rulesets,
-            "domain": direct_domains,
+            "domain_suffix": direct_domains,
             "server": "local",
         },
     ]
@@ -584,7 +588,7 @@ def verify_dns(dns_v2ray: dict, dns_singbox: dict,
     proxy_rule_idx = next(
         (i for i, r in enumerate(rules)
          if isinstance(r, dict)
-         and set(proxy_domains_sb) & set(r.get("domain", []))),
+         and set(proxy_domains_sb) & set(r.get("domain_suffix", []))),
         None)
     domestic_rule_idx = next(
         (i for i, r in enumerate(rules)
@@ -599,7 +603,7 @@ def verify_dns(dns_v2ray: dict, dns_singbox: dict,
             "dns_singbox_normal.json: 手动代理规则不在国内本地规则之前")
     domestic_rule = rules[domestic_rule_idx]
     missing_sb = [d for d in direct_domains_sb
-                  if d not in domestic_rule.get("domain", [])]
+                  if d not in domestic_rule.get("domain_suffix", [])]
     if missing_sb:
         raise ValueError(
             "dns_singbox_normal.json: 国内本地规则缺手动直连域名 "

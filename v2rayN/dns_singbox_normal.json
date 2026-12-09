@@ -30,7 +30,7 @@
       "rcode": "NOERROR"
     },
     {
-      "domain": [
+      "domain_suffix": [
         "skk.moe",
         "ip.cn",
         "chatnode.nf.video",
@@ -50,7 +50,7 @@
         "geosite-google-cn",
         "geosite-ifast"
       ],
-      "domain": [
+      "domain_suffix": [
         "taobao.com",
         "linuxdo.org",
         "miuirom.org",
