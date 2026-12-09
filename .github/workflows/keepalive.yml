@@ -4,6 +4,8 @@
 # main 分支最后一次提交时间，超过 45 天无提交就推一个空提交
 # （提交信息带 [skip ci]，不会触发构建），只为保持仓库活动；
 # 45 天内有提交就什么都不做。
+# Actions 全部 pin 到 commit SHA（见下面 uses 行的 # vX.Y 注释），
+# 以后升级 Action 要手动换 SHA。
 name: keepalive
 
 on:
@@ -19,7 +21,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout this repo
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
         with:
           fetch-depth: 0
 
