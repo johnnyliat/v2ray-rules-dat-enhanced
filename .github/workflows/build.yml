@@ -90,13 +90,17 @@ jobs:
           set +e
           mkdir -p ./prev
           gh release download --pattern 'geoip.dat.sha256sum' --pattern 'geosite.dat.sha256sum' --pattern 'manifest.json' --dir ./prev --clobber
-          DL_RC=$?
           set -e
-          if [ "$DL_RC" -ne 0 ]; then
-            echo "没有上一个 Release 可比对，继续发布。"
-            echo "SKIP_PUBLISH=false" >> "$GITHUB_ENV"
-            exit 0
-          fi
+          # 注意：gh release download 只要命中任一 pattern 就返回 0，不能只看退出码。
+          # 旧版 Release（如 202612091110）没有 manifest.json，缺失任一比对文件
+          # 都视为“没有上一版可比对”，继续发布，绝不能在这里崩掉。
+          for f in ./prev/geoip.dat.sha256sum ./prev/geosite.dat.sha256sum ./prev/manifest.json; do
+            if [ ! -f "$f" ]; then
+              echo "上一版缺失比对文件 $f，视为没有上一版可比对，继续发布。"
+              echo "SKIP_PUBLISH=false" >> "$GITHUB_ENV"
+              exit 0
+            fi
+          done
           NEW_GEOIP=$(awk '{print $1}' ./publish/geoip.dat.sha256sum)
           NEW_GEOSITE=$(awk '{print $1}' ./publish/geosite.dat.sha256sum)
           OLD_GEOIP=$(awk '{print $1}' ./prev/geoip.dat.sha256sum)
