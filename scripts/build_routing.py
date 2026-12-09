@@ -17,12 +17,12 @@
   -> 13 国内 IP 直连（IPOnDemand：走到 IP 规则时才解析）
   -> 14 其余全部代理
 
-  注意：不要轻易改回 IPIfNonMatch。2026-12-09 实测证伪的是“原生 Xray
-  配置 + 最后一条无条件兜底”这个组合：IPIfNonMatch 下兜底在第一轮就
-  命中，geoip:cn 成死规则（自造未收录域名指向国内 IP 被误判代理）。
-  但 v2rayN 导入时会把兜底规则归一化成 FinalOutboundTag，IPIfNonMatch
-  下兜底变 ip 0.0.0.0/0，所以在 v2rayN 生成的配置里它可能成立；
-  切换与否等 Linux 实机看生成的配置再定，不要只凭这次实测就下结论。
+  注意：不要改回 IPIfNonMatch。2026-12-09 两次实测都证伪了它：
+  原生 Xray 配置 + 最后一条无条件兜底下，IPIfNonMatch 第一轮就命中
+  兜底，geoip:cn 成死规则；Linux 版 v2rayN 7.25.6 实机 A/B 也证实，
+  未收录国内 IP 域名在 IPIfNonMatch 下走代理（错）、IPOnDemand 下
+  走直连（对），7.25.6 生成的配置兜底仍是 port 0-65535 普通规则，
+  没有变成 ip 0.0.0.0/0（归一化是 master 才有的行为）。定案不切。
 
 模板版本规则：v2rayN 导入路由模板时，同版本前缀已存在就直接跳过、
   导入后 Url 被清空、再导是追加不是覆盖。所以 TEMPLATE_VERSION

@@ -84,6 +84,18 @@ https://raw.githubusercontent.com/johnnyliat/v2ray-rules-dat-enhanced/main/v2ray
 
 v2rayN 里没有“DNS 模板来源”这个框，只有上面三个来源字段。仓库里的五个 DNS 文件（`v2ray.json`、`sing_box.json`、`dns_v2ray_normal.json`、`dns_singbox_normal.json`、`tun_singbox_dns.json`）只作手动粘贴备用，需要自定义 DNS 时在 v2rayN 的 DNS 设置里手动导入；默认走简易 DNS 即可。
 
+### DNS 泄漏检测
+
+启用后分别打开下面三个站测一次，Wi-Fi、蜂窝网络及更换出口后各测一次。原理：页面用没人访问过的随机子域名，客户端必须现场查询它的 IP，网站借此记下真正执行查询的 DNS 服务器。
+
+| 网站 | 网址 |
+|---|---|
+| BrowserLeaks | https://browserleaks.com/dns |
+| ipleak.net | https://ipleak.net |
+| DNS Leak Test | https://www.dnsleaktest.com |
+
+**通过标准**：以没有泄露到本机网络为准。三个站列出的 DNS 服务器应为 Cloudflare（远程 DNS）或 `223.5.5.5`（直连 DNS），不应出现本地运营商、路由器地址；服务器分属多个国家属正常（任播就近回答），只要没有出现你自己所在的国家。三个站结果一致，说明测试查询走了预期路径；但这只能证明测试查询，不能证明每个代理目标都由 VPS 解析。
+
 ## 分流顺序
 
 规则先命中先执行。白名单「绕过大陆」共 14 条，域名规则在前、IP 规则在后：走到 IP 规则时才解析域名，能由域名规则判定的连接不再解析；直接访问 IP 时前面的域名规则全跳过，IP 规则照样命中。
@@ -137,7 +149,9 @@ flowchart TD
 
 Geo 文件与 sing-box SRS 由 v2rayN 原生定时更新；**路由模板没有自动重新导入机制**，只有手动规则变了才需要重新导入一次。模板版本号随路由规则升版（当前 `CNv2`），否则 v2rayN 会因同版本已存在而跳过重导；导入是追加不是覆盖，导入新版后在路由设置里删掉旧版本的路由项。
 
-版本升级：Xray、sing-box、geodat2srs 的版本号写死在 [`build.yml`](.github/workflows/build.yml) 开头的三个 `env` 值，升级就是改值推送，CI 用新版内核重跑全部检查，通过才发布。
+每次构建还做一次上游交叉验证：v2fly、felixonmars、ACL4SSR 三张外部国内域名表对照本次下载的 `geosite:cn` / `tld-cn`，缺口与手动规则覆盖检查写进 [`crosscheck-report.md`](crosscheck-report.md)。缺口只报告、不自动采纳，是否加进 `custom-direct.txt` 由维护者定；下载或解析失败则不发布。构建依赖的全部上游地址见 [`sources.txt`](sources.txt)，缺失即构建失败。
+
+版本升级：Xray、sing-box、geodat2srs 的版本号写死在 [`build.yml`](.github/workflows/build.yml) 开头的三个 `env` 值，升级就是改值推送，同时改 `sources.txt` 里对应的内核包地址；CI 用新版内核重跑全部检查，通过才发布。
 
 ## 使用边界
 
@@ -160,9 +174,12 @@ Geo 文件与 sing-box SRS 由 v2rayN 原生定时更新；**路由模板没有�
 | `v2rayN/whitelist.json`、`global.json`、`blacklist.json` | 三套路由规则（由脚本生成，不要手改） |
 | `v2rayN/v2ray.json`、`sing_box.json`、`dns_v2ray_normal.json`、`dns_singbox_normal.json`、`tun_singbox_dns.json` | DNS 模板（手动粘贴备用，默认走简易 DNS） |
 | `custom-direct.txt`、`custom-proxy.txt` | 手动规则源头 |
+| `sources.txt` | 构建依赖的全部上游地址清单，缺失即构建失败 |
 | `scripts/build_routing.py` | 路由与模板生成、校验脚本 |
 | `scripts/verify_cores.py` | SRS 完整性 + 真实 Xray/sing-box 配置校验 |
 | `scripts/build_hash.py` | 计算 build_hash（路由 + DNS 内容 + 工具版本） |
+| `scripts/crosscheck_upstream.py` | 上游交叉验证与手动规则覆盖检查 |
+| `crosscheck-report.md` | 交叉验证报告（每次构建重新生成） |
 | `manifest.json` | 每版构建的版本清单（Release 资产与 release 分支各一份） |
 | `.github/workflows/build.yml`、`health.yml`、`keepalive.yml` | 每日构建、每周健康检查与每月保活 |
 | `LICENSE` | 许可证（本仓库自有代码与文档） |
