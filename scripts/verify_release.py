@@ -419,31 +419,34 @@ def main() -> int:
                 check(f"路由引用的 geoip:{name} 在 dat 里存在",
                       name in geoip)
 
-            # 4. release 分支 SRS 清单（GitHub API）+ 使用分类魔数。
-            listing: dict[str, list[str]] = {}
+            # 4. release 分支 SRS 清单（Git Trees API）+ 使用分类魔数。
+            # 注意：Contents API 单目录清单上限 1000 条，geosite 有 2032 个
+            # 文件时会静默截断、误报缺失；Git Trees API recursive=1 一次
+            # 返回整棵树（上限 10 万条），按路径前缀筛选才是准确计数。
+            tree = github_api(
+                f"https://api.github.com/repos/{repo}/git/trees/"
+                f"release?recursive=1", token)
+            if isinstance(tree, dict) and tree.get("message"):
+                raise ValueError(
+                    f"GitHub API 取 release 分支文件树失败: "
+                    f"{tree.get('message')}")
+            if not isinstance(tree, dict) or "tree" not in tree:
+                raise ValueError("GitHub API 返回的文件树格式异常")
+            if tree.get("truncated"):
+                raise ValueError(
+                    "GitHub API 返回的文件树被截断，无法准确计数，拒绝裁决")
+            listing: dict[str, list[str]] = {"geosite": [], "geoip": []}
+            for entry in tree["tree"]:
+                if entry.get("type") != "blob":
+                    continue
+                path = entry.get("path", "")
+                for kind in ("geosite", "geoip"):
+                    prefix = f"sing-box/rule-set-{kind}/"
+                    if path.startswith(prefix):
+                        listing[kind].append(path[len(prefix):])
             for kind in ("geosite", "geoip"):
-                url = (f"https://api.github.com/repos/{repo}/contents/"
-                       f"sing-box/rule-set-{kind}?ref=release&per_page=100")
-                items = github_api(url, token)
-                if isinstance(items, dict) and items.get("message"):
-                    raise ValueError(
-                        f"GitHub API 列清单失败: {items.get('message')}")
-                names = [it["name"] for it in items if it.get("type") == "file"]
-                # API 分页：per_page=100 可能不够，继续翻页直到取完。
-                page = 2
-                while len(items) == 100:
-                    more = github_api(url + f"&page={page}", token)
-                    if isinstance(more, dict):
-                        raise ValueError(
-                            f"GitHub API 翻页失败: {more.get('message')}")
-                    if not more:
-                        break
-                    names += [it["name"] for it in more
-                              if it.get("type") == "file"]
-                    items = more
-                    page += 1
-                listing[kind] = names
-                print(f"release 分支 rule-set-{kind}: {len(names)} 个文件")
+                print(f"release 分支 rule-set-{kind}: "
+                      f"{len(listing[kind])} 个文件")
             srs_total = len(listing["geosite"]) + len(listing["geoip"])
             check("manifest srs_total_count 与分支文件数一致",
                   release_manifest.get("srs_total_count") == srs_total,
