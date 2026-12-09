@@ -5,12 +5,22 @@
 本脚本生成，禁止手改。生成是确定性的：同一份输入两次运行
 输出逐字节相同。
 
-分流（白名单，首条命中即执行）：
-  1 广告拦截 -> 2 阻断 UDP 443 -> 3/4 局域网直连
-  -> 5 手动直连 -> 6 手动代理 -> 7/8 中国公共 DNS 直连
-  -> 9 国内域名直连 -> 10 .cn 直连 -> 11 Apple/Google 中国节点直连
-  -> 12 境外域名代理 -> 13 国内 IP 直连（IPOnDemand 解析后按 IP 判断）
+分流（白名单，首条命中即执行；域名规则在前、IP 规则在后）：
+  域名在前是为了少解析：IPOnDemand 走到 IP 规则时才解析域名，
+  IP 规则放前面会对每个域名都触发一次解析，哪怕后面的域名规则
+  本来就能直接判定。IP 规则后移不影响 IP 直访（域名规则全跳过），
+  解析到私有 IP 的内网域名会在 geoip:private 那条命中直连。
+  1 广告拦截 -> 2 阻断 UDP 443 -> 3 局域网域名直连
+  -> 4 手动直连 -> 5 手动代理 -> 6 中国公共 DNS 域名直连
+  -> 7 国内域名直连 -> 8 .cn 直连 -> 9 Apple/Google 中国节点直连
+  -> 10 境外域名代理 -> 11 局域网 IP 直连 -> 12 中国公共 DNS IP 直连
+  -> 13 国内 IP 直连（IPOnDemand：走到 IP 规则时才解析）
   -> 14 其余全部代理
+
+  注意：不要改回 IPIfNonMatch。2026-12-09 已实测证伪：IPIfNonMatch
+  配最后一条无条件兜底时第一轮就命中，geoip:cn 成死规则
+  （自造未收录域名指向国内 IP 被误判代理）；除非去掉兜底规则重构，
+  否则不要再回头测它。
 
 校验（任一项失败即退出非零，CI 构建随之失败）：
   - 手动规则在 whitelist.json 里原样出现且顺序正确；
@@ -79,11 +89,9 @@ def build_whitelist(direct: list[str], proxy: list[str]) -> list[dict]:
     return [
         rule("block", "广告拦截", domain=["geosite:category-ads-all"]),
         rule("block", "阻断UDP443禁QUIC", port="443", network="udp"),
-        rule("direct", "局域网IP直连", ip=["geoip:private"]),
         rule("direct", "局域网域名直连", domain=["geosite:private"]),
         rule("direct", "手动直连", domain=list(direct)),
         rule("proxy", "手动代理", domain=list(proxy)),
-        rule("direct", "中国公共DNS IP直连", ip=list(CN_DNS_IPS)),
         rule("direct", "中国公共DNS直连", domain=list(CN_DNS_DOMAINS)),
         rule("direct", "国内域名直连", domain=["geosite:cn"]),
         rule("direct", ".cn域名直连", domain=["geosite:tld-cn"]),
@@ -91,7 +99,9 @@ def build_whitelist(direct: list[str], proxy: list[str]) -> list[dict]:
              domain=["geosite:apple-cn", "geosite:google-cn"]),
         rule("proxy", "境外域名代理",
              domain=["geosite:google", "geosite:geolocation-!cn"]),
-        rule("direct", "国内IP直连（IPOnDemand探测第二轮）", ip=["geoip:cn"]),
+        rule("direct", "局域网IP直连", ip=["geoip:private"]),
+        rule("direct", "中国公共DNS IP直连", ip=list(CN_DNS_IPS)),
+        rule("direct", "国内IP直连（IPOnDemand：走到 IP 规则时才解析）", ip=["geoip:cn"]),
         rule("proxy", "其余全部代理", port="0-65535", network="tcp,udp"),
     ]
 
@@ -99,8 +109,8 @@ def build_whitelist(direct: list[str], proxy: list[str]) -> list[dict]:
 def build_global() -> list[dict]:
     return [
         rule("block", "广告拦截", domain=["geosite:category-ads-all"]),
-        rule("direct", "局域网IP直连", ip=["geoip:private"]),
         rule("direct", "局域网域名直连", domain=["geosite:private"]),
+        rule("direct", "局域网IP直连", ip=["geoip:private"]),
         rule("proxy", "其余全部代理", port="0-65535", network="tcp,udp"),
     ]
 
@@ -108,10 +118,10 @@ def build_global() -> list[dict]:
 def build_blacklist() -> list[dict]:
     return [
         rule("proxy", "被墙域名代理", domain=["geosite:gfw", "geosite:greatfire"]),
-        rule("proxy", "Telegram代理", ip=["geoip:telegram"]),
         rule("block", "广告拦截", domain=["geosite:category-ads-all"]),
-        rule("direct", "局域网IP直连", ip=["geoip:private"]),
         rule("direct", "局域网域名直连", domain=["geosite:private"]),
+        rule("proxy", "Telegram代理", ip=["geoip:telegram"]),
+        rule("direct", "局域网IP直连", ip=["geoip:private"]),
         rule("direct", "其余全部直连", port="0-65535", network="tcp,udp"),
     ]
 
@@ -140,10 +150,11 @@ def verify(name: str, rules: list[dict], direct: list[str], proxy: list[str]) ->
             raise ValueError("whitelist.json: 手动代理与 custom-proxy.txt 不一致")
         order = [r["remarks"] for r in rules]
         expected = [
-            "广告拦截", "阻断UDP443禁QUIC", "局域网IP直连", "局域网域名直连",
-            "手动直连", "手动代理", "中国公共DNS IP直连", "中国公共DNS直连",
+            "广告拦截", "阻断UDP443禁QUIC", "局域网域名直连",
+            "手动直连", "手动代理", "中国公共DNS直连",
             "国内域名直连", ".cn域名直连", "Apple/Google中国节点直连",
-            "境外域名代理", "国内IP直连（IPOnDemand探测第二轮）",
+            "境外域名代理", "局域网IP直连", "中国公共DNS IP直连",
+            "国内IP直连（IPOnDemand：走到 IP 规则时才解析）",
             "其余全部代理",
         ]
         if order != expected:

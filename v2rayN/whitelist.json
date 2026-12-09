@@ -17,14 +17,6 @@
   {
     "outboundTag": "direct",
     "enabled": true,
-    "remarks": "局域网IP直连",
-    "ip": [
-      "geoip:private"
-    ]
-  },
-  {
-    "outboundTag": "direct",
-    "enabled": true,
     "remarks": "局域网域名直连",
     "domain": [
       "geosite:private"
@@ -54,23 +46,6 @@
       "geosite:binance",
       "domain:chatnode.nf.video",
       "domain:nn.ci"
-    ]
-  },
-  {
-    "outboundTag": "direct",
-    "enabled": true,
-    "remarks": "中国公共DNS IP直连",
-    "ip": [
-      "223.5.5.5",
-      "223.6.6.6",
-      "2400:3200::1",
-      "2400:3200:baba::1",
-      "119.29.29.29",
-      "1.12.12.12",
-      "120.53.53.53",
-      "2402:4e00::",
-      "2402:4e00:1::",
-      "180.76.76.76"
     ]
   },
   {
@@ -122,7 +97,32 @@
   {
     "outboundTag": "direct",
     "enabled": true,
-    "remarks": "国内IP直连（IPOnDemand探测第二轮）",
+    "remarks": "局域网IP直连",
+    "ip": [
+      "geoip:private"
+    ]
+  },
+  {
+    "outboundTag": "direct",
+    "enabled": true,
+    "remarks": "中国公共DNS IP直连",
+    "ip": [
+      "223.5.5.5",
+      "223.6.6.6",
+      "2400:3200::1",
+      "2400:3200:baba::1",
+      "119.29.29.29",
+      "1.12.12.12",
+      "120.53.53.53",
+      "2402:4e00::",
+      "2402:4e00:1::",
+      "180.76.76.76"
+    ]
+  },
+  {
+    "outboundTag": "direct",
+    "enabled": true,
+    "remarks": "国内IP直连（IPOnDemand：走到 IP 规则时才解析）",
     "ip": [
       "geoip:cn"
     ]

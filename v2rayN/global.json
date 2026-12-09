@@ -10,17 +10,17 @@
   {
     "outboundTag": "direct",
     "enabled": true,
-    "remarks": "局域网IP直连",
-    "ip": [
-      "geoip:private"
+    "remarks": "局域网域名直连",
+    "domain": [
+      "geosite:private"
     ]
   },
   {
     "outboundTag": "direct",
     "enabled": true,
-    "remarks": "局域网域名直连",
-    "domain": [
-      "geosite:private"
+    "remarks": "局域网IP直连",
+    "ip": [
+      "geoip:private"
     ]
   },
   {
