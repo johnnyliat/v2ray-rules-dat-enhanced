@@ -6,6 +6,14 @@
 输出逐字节相同。手动拦截（custom-block.txt）非空时，在三套路由里
 都插在广告拦截之后、局域网规则之前；空文件时不出现该规则。
 
+DNS 也由本脚本生成（dns_v2ray_normal.json、dns_singbox_normal.json、
+tun_singbox_dns.json），手动直连/代理域名同步进 DNS 分流：手动代理
+域名先走远程 DNS（排在国内规则之前，否则 ip.cn 这类在 geosite:cn
+里的域名会被国内 DNS 本地解析、造成泄露），手动直连域名追加进
+国内规则。TUN 与普通模式共用同一份 sing-box DNS。DNS 生成不改变
+三套路由 JSON，所以不触发模板升版；改 custom 文件后 DNS 跟着变，
+不用再手改 DNS 文件。
+
 分流（白名单，首条命中即执行；域名规则在前、IP 规则在后）：
   域名在前是为了少解析：IPOnDemand 走到 IP 规则时才解析域名，
   IP 规则放前面会对每个域名都触发一次解析，哪怕后面的域名规则
@@ -234,6 +242,59 @@ FOREIGN_DNS_DOMAINS = [
 ]
 
 
+# Xray DNS（dns_v2ray_normal.json）的固定部分：hosts 与各条 DNS
+# 服务器地址。手动规则由 build_dns_v2ray() 拼进去，文件本身
+# 由本脚本生成、禁止手改。国内规则的 expectIPs 与 skipFallback
+# 沿用手写版原文（国内 DNS 223.5.5.5 / 119.29.29.29，
+# 解析出非中国 IP 时不回落）。
+DNS_XRAY_HOSTS = {
+    "dns.alidns.com": "223.5.5.5",
+    "dns.google": "8.8.8.8",
+    "dns.pub": "119.29.29.29",
+    "geosite:category-ads-all": "127.0.0.1",
+}
+DNS_XRAY_REMOTE = [
+    "https://1.1.1.1/dns-query",
+    "https://dns.google/dns-query",
+]
+DNS_XRAY_DOMESTIC_ADDRS = ["223.5.5.5", "119.29.29.29"]
+DNS_XRAY_DOMESTIC_GEOSITE = [
+    "geosite:cn",
+    "geosite:tld-cn",
+    "geosite:apple-cn",
+    "geosite:google-cn",
+]
+
+# sing-box DNS（dns_singbox_normal.json 与 tun_singbox_dns.json，
+# 两份内容相同）的固定部分：remote（1.1.1.1 DoH，经 proxy 出站）
+# 与 local（223.5.5.5 UDP）。TUN 与普通模式共用同一份 DNS
+# （见 build_dns_singbox），没有针对 TUN 的特殊适配。
+# 国内本地规则原有的四个 rule_set 词干。
+DNS_SINGBOX_SERVERS = [
+    {
+        "type": "https",
+        "tag": "remote",
+        "server": "1.1.1.1",
+        "server_port": 443,
+        "path": "/dns-query",
+        "headers": {"Host": "cloudflare-dns.com"},
+        "tls": {"enabled": True, "server_name": "cloudflare-dns.com"},
+        "detour": "proxy",
+    },
+    {
+        "type": "udp",
+        "tag": "local",
+        "server": "223.5.5.5",
+    },
+]
+DNS_SINGBOX_DOMESTIC_RULE_SETS = [
+    "geosite-cn",
+    "geosite-tld-cn",
+    "geosite-apple-cn",
+    "geosite-google-cn",
+]
+
+
 def rule(tag, remarks, **fields):
     item = {"outboundTag": tag, "enabled": True, "remarks": remarks}
     item.update(fields)
@@ -356,6 +417,193 @@ def build_blacklist(block: list[str] | None = None) -> list[dict]:
         rule("direct", "其余全部直连", port="0-65535", network="tcp,udp"),
     ]
     return rules
+
+
+def build_dns_v2ray(direct: list[str], proxy: list[str],
+                    block: list[str] | None = None) -> dict:
+    """生成 Xray DNS（dns_v2ray_normal.json）。
+
+    唯一源头是三个 custom 文件：手动直连/代理域名同步进 DNS
+    分流，改 custom 文件后 DNS 跟着变，不用再手改 DNS 文件。
+    block 不用：路由已拦，DNS 里没有拦截规则（广告靠 hosts 里
+    的 geosite:category-ads-all → 127.0.0.1）。
+
+    服务器顺序（Xray DNS 按顺序先命中先生效）：
+      1 手动代理域名走远程 DNS（两条，1.1.1.1 与 dns.google）
+      2 境外域名（geolocation-!cn）走远程 DNS
+      3 国内域名走国内 DNS（223.5.5.5 / 119.29.29.29，
+        原有四分类 + 手动直连条目原样追加）
+      4 默认兜底（两条远程 DoH）
+    手动代理规则必须排在国内规则前面：ip.cn 在 geosite:cn 里，
+    不先 catch 住就会落到国内规则、用 223.5.5.5 本地解析，
+    而路由是走代理的，造成 DNS 泄露。代理规则不加 expectIPs：
+    ip.cn 解析出的是中国 IP，加了会误判回落。
+    """
+    servers: list[dict] = []
+    # 1. 手动代理域名走远程 DNS（proxy 列表原样，含 geosite:meta
+    # 与 geosite:binance；不加 expectIPs，见上）。
+    for addr in DNS_XRAY_REMOTE:
+        servers.append({"address": addr, "domains": list(proxy)})
+    # 2. 境外域名走远程 DNS（原有）。
+    for addr in DNS_XRAY_REMOTE:
+        servers.append({
+            "address": addr,
+            "domains": ["geosite:geolocation-!cn"],
+            "expectIPs": ["geoip:!cn"],
+        })
+    # 3. 国内域名走国内 DNS：原有四分类 + 手动直连条目原样追加。
+    domestic_domains = DNS_XRAY_DOMESTIC_GEOSITE + list(direct)
+    for addr in DNS_XRAY_DOMESTIC_ADDRS:
+        servers.append({
+            "address": addr,
+            "domains": domestic_domains,
+            "expectIPs": ["geoip:cn"],
+            "skipFallback": True,
+        })
+    # 4. 默认兜底（原有）。
+    for addr in DNS_XRAY_REMOTE:
+        servers.append({"address": addr})
+    return {"hosts": dict(DNS_XRAY_HOSTS), "servers": servers}
+
+
+def build_dns_singbox(direct: list[str], proxy: list[str],
+                      block: list[str] | None = None) -> dict:
+    """生成 sing-box DNS（dns_singbox_normal.json 与
+    tun_singbox_dns.json，两份内容相同，由同一函数生成）。
+
+    TUN 与普通模式共用同一份 DNS 是有意的：sing_box.json 的
+    tunDNS 指向 tun_singbox_dns.json，内容与 normal 相同，
+    无须针对 TUN 特殊适配，不要删文件、不要另起一份。
+    block 不用：路由已拦，DNS 里没有拦截规则。
+
+    domain: 条目去前缀填裸域名（sing-box 的 "domain" 是后缀
+    匹配）；geosite: 条目转成 rule_set 词干（geosite:meta →
+    "geosite-meta"）。"domain" 与 "rule_set" 写在同一条规则里
+    是或的关系：geodat2srs 产的 SRS 都是单个默认规则、无 invert，
+    按官方文档其字段会合并进外层规则、按 domain 组或逻辑匹配，
+    所以 domain 列表或 rule_set 任一命中即走该条规则——
+    ip.cn 只在 domain 列表里、geosite:meta 只在 rule_set 里，
+    两者都能命中远程规则（已用 decompile 逐个核实七个相关 SRS
+    均为单条默认规则、无 invert）。
+
+    规则顺序：广告 → 手动代理远程 → 国内本地（含手动直连）
+    → final 远程。手动代理规则必须排在 geosite-cn 本地规则
+    之前，否则 ip.cn 会先命中本地规则、用 223.5.5.5 解析。
+    """
+    proxy_domains = [e[len("domain:"):] for e in proxy
+                     if e.startswith("domain:")]
+    proxy_rulesets = ["geosite-" + e[len("geosite:"):] for e in proxy
+                      if e.startswith("geosite:")]
+    direct_domains = [e[len("domain:"):] for e in direct
+                      if e.startswith("domain:")]
+    direct_rulesets = ["geosite-" + e[len("geosite:"):] for e in direct
+                       if e.startswith("geosite:")]
+    rules = [
+        {
+            "rule_set": ["geosite-category-ads-all"],
+            "action": "predefined",
+            "rcode": "NOERROR",
+        },
+        {
+            "domain": proxy_domains,
+            "rule_set": proxy_rulesets,
+            "server": "remote",
+        },
+        {
+            "rule_set": DNS_SINGBOX_DOMESTIC_RULE_SETS + direct_rulesets,
+            "domain": direct_domains,
+            "server": "local",
+        },
+    ]
+    return {
+        "servers": [dict(s) for s in DNS_SINGBOX_SERVERS],
+        "rules": rules,
+        "final": "remote",
+    }
+
+
+def verify_dns(dns_v2ray: dict, dns_singbox: dict,
+               direct: list[str], proxy: list[str]) -> None:
+    """DNS 生成自检：任一不符即构建失败。
+
+    - 生成的 DNS JSON 能解析（先序列化再解析一遍）；
+    - Xray：手动代理的 domain 条目出现在国内规则之前，且不
+      在国内规则的 domains 里；
+    - sing-box：手动代理规则排在 geosite-cn 本地规则之前；
+    - 手动直连的 domain 条目出现在国内规则里（两份都要查）。
+    反向验证靠它：把代理规则顺序调换或删掉，都会在这里被拦下。
+    """
+    # 能解析：序列化再解析，格式错了直接报错。
+    try:
+        dns_v2ray = json.loads(json.dumps(dns_v2ray, ensure_ascii=False))
+        dns_singbox = json.loads(json.dumps(dns_singbox, ensure_ascii=False))
+    except Exception as exc:  # noqa: BLE001 - 解析失败就是自检失败
+        raise ValueError(f"DNS JSON 无法解析: {exc}") from exc
+    proxy_domains = [e for e in proxy if e.startswith("domain:")]
+    direct_domains = [e for e in direct if e.startswith("domain:")]
+
+    servers = dns_v2ray.get("servers")
+    if not isinstance(servers, list) or not servers:
+        raise ValueError("dns_v2ray_normal.json: servers 为空")
+    proxy_set = set(proxy_domains)
+    proxy_idx = next(
+        (i for i, s in enumerate(servers)
+         if isinstance(s, dict) and proxy_set & set(s.get("domains", []))),
+        None)
+    domestic_idx = next(
+        (i for i, s in enumerate(servers)
+         if isinstance(s, dict) and "geosite:cn" in s.get("domains", [])),
+        None)
+    if proxy_idx is None:
+        raise ValueError("dns_v2ray_normal.json: 手动代理规则缺失")
+    if domestic_idx is None:
+        raise ValueError("dns_v2ray_normal.json: 国内规则缺失")
+    if proxy_idx >= domestic_idx:
+        raise ValueError("dns_v2ray_normal.json: 手动代理规则不在国内规则之前")
+    for s in servers[domestic_idx:]:
+        if isinstance(s, dict):
+            overlap = proxy_set & set(s.get("domains", []))
+            if overlap:
+                raise ValueError(
+                    "dns_v2ray_normal.json: 国内规则含手动代理域名 "
+                    f"{sorted(overlap)}")
+    domestic_domains = set()
+    for s in servers[domestic_idx:]:
+        if isinstance(s, dict):
+            domestic_domains.update(s.get("domains", []))
+    missing = [e for e in direct_domains if e not in domestic_domains]
+    if missing:
+        raise ValueError(
+            f"dns_v2ray_normal.json: 国内规则缺手动直连域名 {missing}")
+
+    rules = dns_singbox.get("rules")
+    if not isinstance(rules, list) or not rules:
+        raise ValueError("dns_singbox_normal.json: rules 为空")
+    proxy_domains_sb = [e[len("domain:"):] for e in proxy_domains]
+    direct_domains_sb = [e[len("domain:"):] for e in direct_domains]
+    proxy_rule_idx = next(
+        (i for i, r in enumerate(rules)
+         if isinstance(r, dict)
+         and set(proxy_domains_sb) & set(r.get("domain", []))),
+        None)
+    domestic_rule_idx = next(
+        (i for i, r in enumerate(rules)
+         if isinstance(r, dict) and "geosite-cn" in r.get("rule_set", [])),
+        None)
+    if proxy_rule_idx is None:
+        raise ValueError("dns_singbox_normal.json: 手动代理规则缺失")
+    if domestic_rule_idx is None:
+        raise ValueError("dns_singbox_normal.json: 国内本地规则缺失")
+    if proxy_rule_idx >= domestic_rule_idx:
+        raise ValueError(
+            "dns_singbox_normal.json: 手动代理规则不在国内本地规则之前")
+    domestic_rule = rules[domestic_rule_idx]
+    missing_sb = [d for d in direct_domains_sb
+                  if d not in domestic_rule.get("domain", [])]
+    if missing_sb:
+        raise ValueError(
+            "dns_singbox_normal.json: 国内本地规则缺手动直连域名 "
+            f"{missing_sb}")
 
 
 def verify(name: str, rules: list[dict], direct: list[str], proxy: list[str],
@@ -584,6 +832,13 @@ def main() -> int:
     }
     for name, rules in outputs.items():
         verify(name, rules, direct, proxy, block)
+    # DNS 由本脚本生成：手动直连/代理域名同步进 DNS 分流
+    # （第四份外部审计的问题 2）。DNS 生成不改变三套路由 JSON，
+    # 所以不影响模板版本号（resolve_template_version 只比路由
+    # 文件与 template.json，仍为 CNv5）。
+    dns_v2ray = build_dns_v2ray(direct, proxy, block)
+    dns_singbox = build_dns_singbox(direct, proxy, block)
+    verify_dns(dns_v2ray, dns_singbox, direct, proxy)
     # 先定版本号、再写文件：定版本要拿生成内容和磁盘上已提交的
     # 路由文件比对，写完再比就没了（磁盘已被新内容覆盖）。
     items = build_template_items()
@@ -596,6 +851,17 @@ def main() -> int:
     verify_template(template, version)
     (V2RAYN / "template.json").write_text(dump(template), encoding="utf-8")
     print(f"template.json: 版本 {version}，{len(template['routingItems'])} 个路由项")
+    (V2RAYN / "dns_v2ray_normal.json").write_text(
+        dump(dns_v2ray), encoding="utf-8")
+    (V2RAYN / "dns_singbox_normal.json").write_text(
+        dump(dns_singbox), encoding="utf-8")
+    # TUN 与普通模式共用同一份 sing-box DNS：sing_box.json 的
+    # tunDNS 指向 tun_singbox_dns.json，内容与 normal 相同是
+    # 有意的（无须针对 TUN 特殊适配），由同一函数生成、不删文件。
+    (V2RAYN / "tun_singbox_dns.json").write_text(
+        dump(dns_singbox), encoding="utf-8")
+    print("dns_v2ray_normal.json / dns_singbox_normal.json / "
+          "tun_singbox_dns.json: 已生成（手动直连/代理域名已同步）")
     print("build_routing.py: 生成并校验通过")
     return 0
 

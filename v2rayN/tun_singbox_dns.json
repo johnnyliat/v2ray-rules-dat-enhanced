@@ -30,11 +30,39 @@
       "rcode": "NOERROR"
     },
     {
+      "domain": [
+        "skk.moe",
+        "ip.cn",
+        "chatnode.nf.video",
+        "nn.ci"
+      ],
+      "rule_set": [
+        "geosite-meta",
+        "geosite-binance"
+      ],
+      "server": "remote"
+    },
+    {
       "rule_set": [
         "geosite-cn",
         "geosite-tld-cn",
         "geosite-apple-cn",
-        "geosite-google-cn"
+        "geosite-google-cn",
+        "geosite-ifast"
+      ],
+      "domain": [
+        "taobao.com",
+        "linuxdo.org",
+        "miuirom.org",
+        "nxonearth.com",
+        "bestcf.fxxk.dedyn.io",
+        "chaipip.com",
+        "lizhi.io",
+        "longbridgehk.com",
+        "chinaplay.store",
+        "letitfly.me",
+        "galaxymacau.com",
+        "lebo.top"
       ],
       "server": "local"
     }
