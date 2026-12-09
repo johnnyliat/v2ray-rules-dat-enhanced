@@ -1,6 +1,6 @@
 # 上游交叉验证报告
 
-生成时间：2026-12-09 16:25 UTC；geosite.dat SHA256：`7f441a0edfc9cf126049973176781ca34ca545658dc7b937d6663bbb155e11e9`。
+生成时间：2026-12-09 16:26 UTC；geosite.dat SHA256：`7f441a0edfc9cf126049973176781ca34ca545658dc7b937d6663bbb155e11e9`。
 三张外部国内域名表对照 Loyalsoldier `geosite:cn` / `tld-cn`：
 在外部表里、但上游没覆盖的叫缺口。**缺口只报告、不自动采纳**，
 是否加进 `custom-direct.txt` 由 li 定。
