@@ -11,22 +11,33 @@ CI 构建随之失败，旧版保留。
      （53 52 53 01）开头。随后是 A5 产出 dat 解包断言：
      使用分类在 dat 里存在且条目数 > 0、关键域名在预期
      分类里、dat 与 SRS 分类集合按基底一致。
-  2. Xray：用 whitelist.json 的规则 + dns_v2ray_normal.json 拼一个
-     最小测试配置（SOCKS 入站，proxy/direct/block 三个出站，
-     geo 文件用刚下载的 dat），跑 `xray run -test` 必须通过。
-  3. sing-box：用 whitelist.json 翻译的路由规则 + 新格式 DNS
+  2. Xray：三套路由（whitelist / global / blacklist）各拼一个最小
+     测试配置（SOCKS 入站，proxy/direct/block 三个出站，geo 文件
+     用刚下载的 dat），domainStrategy 与 finalOutboundTag 按
+     template.json 里各预设的值取（绕过大陆 IPOnDemand，其余
+     AsIs），跑 `xray run -test` 必须通过。
+  3. sing-box：三套路由各翻译一份（见下）+ 新格式 DNS
      （dns_singbox_normal.json）拼最小配置，跑
      `sing-box check -c` 必须通过；再实际启动一次
      （`sing-box run`，等到 "sing-box started" 后停掉），因为
      check 查不出启动时才报的错——实测发现 sing-box 1.14 会在
      启动时拒绝把 DNS 查询 detour 到空的 direct 出站
      （FATAL），而 check 对同一份配置放行。
+  4. sing-box 子域名锚点：翻译后的 whitelist 规则里，
+     `www.taobao.com` 必须经 sing-box 走 direct（标记 SOCKS
+     服务实测，不只看配置文本），`taobao.com` 走 direct、
+     `google.com` 走 proxy、`quantserve.com` 被拦截（无出站）。
 
 翻译注意（sing-box 规则内多字段是 AND、同一字段内是 OR）：
   Xray 一条规则里的 domain 列表是 OR；翻成 sing-box 时，
-  geosite: 条目进 rule_set、domain: 条目进 domain，两类混在
-  一条规则里必须拆成两条同出站规则，否则会变成 AND 而误判。
+  geosite: 条目进 rule_set、domain: 条目进 domain_suffix、
+  full: 条目进 domain（domain: 是后缀匹配、domain 是精确匹配，
+  翻反了子域名会漏判——2026-12-10 审计发现旧代码把 domain:
+  翻成 domain，www.taobao.com 会漏到 final proxy），三类混在
+  一条规则里必须拆成多条同出站规则，否则会变成 AND 而误判。
   ip 列表同理：geoip: 进 rule_set、纯 IP 进 ip_cidr。
+  protocol 原样透传（sing-box 的 route 规则支持 protocol，
+  如 bittorrent；入站须开 sniff 才能嗅探到协议）。
 
 测试配置里的 proxy 出站用 dummy socks（127.0.0.1:9，无真实节点）：
   只是为了让配置能启动——空的 direct 出站会被 sing-box 1.14
@@ -225,14 +236,41 @@ def check_dat_assertions(asset_dir: Path, srs_dir: Path,
               f"其中 @属性变体 {variants} 个）")
 
 
-def build_xray_config(repo: Path, work_dir: Path) -> Path:
-    """用 whitelist.json + dns_v2ray_normal.json 拼最小 Xray 测试配置。"""
-    rules = load_json(repo / "v2rayN" / "whitelist.json")
+def load_template_strategies(repo: Path) -> dict[str, tuple[str, str]]:
+    """从 v2rayN/template.json 读各预设的策略：{路由文件名: (domainStrategy, finalOutboundTag)}。
+
+    三套路由的策略以 template.json 为唯一源头，不在脚本里手写第二份；
+    读不到或对不上 TEMPLATE_ITEMS 即失败（fail-closed）。
+    """
+    template = load_json(repo / "v2rayN" / "template.json")
+    items = template.get("routingItems")
+    if not isinstance(items, list):
+        raise ValueError("template.json: routingItems 不是数组")
+    by_file: dict[str, tuple[str, str]] = {}
+    for item in items:
+        url = item.get("url", "")
+        fname = url.rsplit("/", 1)[-1] if "/" in url else ""
+        strategy = item.get("domainStrategy")
+        final = item.get("finalOutboundTag")
+        if not fname or strategy not in ("IPOnDemand", "IPIfNonMatch", "AsIs") \
+                or final not in ("proxy", "direct", "block"):
+            raise ValueError(f"template.json: 路由项不完整或策略非法: {item!r}")
+        by_file[fname] = (strategy, final)
+    for name in ROUTING_FILES:
+        if name not in by_file:
+            raise ValueError(f"template.json: 缺少 {name} 对应的路由项")
+    return by_file
+
+
+def build_xray_config(repo: Path, work_dir: Path, routing_name: str,
+                      domain_strategy: str) -> Path:
+    """用指定路由 JSON + dns_v2ray_normal.json 拼最小 Xray 测试配置。"""
+    rules = load_json(repo / "v2rayN" / routing_name)
     dns = load_json(repo / "v2rayN" / "dns_v2ray_normal.json")
     xray_rules = []
     for rule in rules:
         item = {"outboundTag": rule["outboundTag"]}
-        for key in ("domain", "ip", "port", "network"):
+        for key in ("domain", "ip", "port", "network", "protocol"):
             if key in rule:
                 item[key] = rule[key]
         xray_rules.append(item)
@@ -251,17 +289,25 @@ def build_xray_config(repo: Path, work_dir: Path) -> Path:
             {"tag": "direct", "protocol": "freedom"},
             {"tag": "block", "protocol": "blackhole"},
         ],
-        "routing": {"domainStrategy": "IPOnDemand", "rules": xray_rules},
+        "routing": {"domainStrategy": domain_strategy, "rules": xray_rules},
         "dns": dns,
     }
-    path = work_dir / "xray-test.json"
+    path = work_dir / f"xray-test-{Path(routing_name).stem}.json"
     path.write_text(json.dumps(config, ensure_ascii=False, indent=2), encoding="utf-8")
     return path
 
 
-def build_singbox_config(repo: Path, work_dir: Path, srs_paths: dict[str, Path]) -> Path:
-    """用 whitelist.json 翻译的路由 + 新格式 DNS 拼最小 sing-box 配置。"""
-    rules = load_json(repo / "v2rayN" / "whitelist.json")
+def build_singbox_config(repo: Path, work_dir: Path,
+                         srs_paths: dict[str, Path], routing_name: str,
+                         final_tag: str) -> Path:
+    """用指定路由 JSON 翻译的路由 + 新格式 DNS 拼最小 sing-box 配置。
+
+    domain: → domain_suffix（后缀匹配）、full: → domain（精确匹配），
+    翻反了子域名会漏判；protocol 原样透传；final 按 template.json
+    里该预设的 finalOutboundTag 取（绕过大陆/全局代理是 proxy，
+    仅被墙代理是 direct）。
+    """
+    rules = load_json(repo / "v2rayN" / routing_name)
     dns = load_json(repo / "v2rayN" / "dns_singbox_normal.json")
 
     sb_rules = []
@@ -280,8 +326,12 @@ def build_singbox_config(repo: Path, work_dir: Path, srs_paths: dict[str, Path])
         if "network" in rule:
             nets = [n.strip() for n in str(rule["network"]).split(",")]
             base["network"] = nets[0] if len(nets) == 1 else nets
+        if "protocol" in rule:
+            base["protocol"] = rule["protocol"]
         domains = [e[len("domain:"):] for e in rule.get("domain", [])
                    if e.startswith("domain:")]
+        fulls = [e[len("full:"):] for e in rule.get("domain", [])
+                 if e.startswith("full:")]
         geosites = [e[len("geosite:"):].split("@")[0] for e in rule.get("domain", [])
                     if e.startswith("geosite:")]
         geoips = [e[len("geoip:"):].split("@")[0] for e in rule.get("ip", [])
@@ -291,7 +341,9 @@ def build_singbox_config(repo: Path, work_dir: Path, srs_paths: dict[str, Path])
         # 同一字段内 OR、不同字段间 AND：混用必须拆条，否则误判。
         variants: list[dict] = []
         if domains:
-            variants.append({"domain": domains})
+            variants.append({"domain_suffix": domains})
+        if fulls:
+            variants.append({"domain": fulls})
         if geosites:
             variants.append({"rule_set": [f"geosite-{g}" for g in geosites]})
         if geoips:
@@ -309,7 +361,12 @@ def build_singbox_config(repo: Path, work_dir: Path, srs_paths: dict[str, Path])
                 item["outbound"] = outbound
             sb_rules.append(item)
 
-    # DNS 规则引用的 rule_set 也必须在 route.rule_set 里定义。
+    # sing-box 1.11 起入站的 sniff 是废弃字段（1.13 起直接拒绝），
+    # 嗅探改成路由动作：首条 {"action": "sniff"}（官方迁移文档
+    # Migrate legacy inbound fields to rule actions 一节）。它不
+    # 终结匹配，嗅探完继续往下走后面的规则；没有它，protocol
+    # 规则（如 bittorrent）永远不命中。
+    sb_rules.insert(0, {"action": "sniff", "timeout": "1s"})
     dns_stems: set[str] = set()
     for rule in dns.get("rules", []):
         dns_stems.update(rule.get("rule_set", []))
@@ -350,11 +407,11 @@ def build_singbox_config(repo: Path, work_dir: Path, srs_paths: dict[str, Path])
             {"type": "direct", "tag": "direct"},
             {"type": "block", "tag": "block"},
         ],
-        "route": {"rule_set": rule_sets, "rules": sb_rules, "final": "proxy",
+        "route": {"rule_set": rule_sets, "rules": sb_rules, "final": final_tag,
                   "default_domain_resolver": "local"},
         "dns": dns,
     }
-    path = work_dir / "singbox-test.json"
+    path = work_dir / f"singbox-test-{Path(routing_name).stem}.json"
     path.write_text(json.dumps(config, ensure_ascii=False, indent=2), encoding="utf-8")
     return path
 
@@ -370,15 +427,17 @@ def run(cmd: list[str], env: dict | None, label: str) -> None:
             print(f"  {line.strip()}")
 
 
-def smoke_start_singbox(sb_bin: Path, cfg: Path, work_dir: Path, version: str) -> None:
+def smoke_start_singbox(sb_bin: Path, cfg: Path, work_dir: Path, version: str,
+                        label: str = "") -> None:
     """实际启动 sing-box 再停掉：check 查不出启动时才报的错。
 
     等日志出现 "sing-box started" 即算通过，随后停掉进程；
     20 秒内没出现、或进程提前退出、或日志出现 FATAL，均算失败。
+    label 用于区分三套路由的日志文件。
     """
     import time
 
-    log_path = work_dir / "singbox-smoke.log"
+    log_path = work_dir / f"singbox-smoke{('-' + label) if label else ''}.log"
     with open(log_path, "w", encoding="utf-8") as log:
         proc = subprocess.Popen([str(sb_bin), "run", "-c", str(cfg)],
                                 stdout=log, stderr=subprocess.STDOUT)
@@ -391,7 +450,9 @@ def smoke_start_singbox(sb_bin: Path, cfg: Path, work_dir: Path, version: str) -
                         f"见 {log_path}")
                 if "sing-box started" in log_path.read_text(encoding="utf-8",
                                                              errors="replace"):
-                    print(f"sing-box {version} run 启动: 通过（sing-box started）")
+                    print(f"sing-box {version} run 启动"
+                          f"{('（' + label + '）') if label else ''}: "
+                          f"通过（sing-box started）")
                     return
                 time.sleep(0.5)
             raise ValueError(f"sing-box {version} 启动超时，20 秒内未出现 "
@@ -404,6 +465,196 @@ def smoke_start_singbox(sb_bin: Path, cfg: Path, work_dir: Path, version: str) -
                 except subprocess.TimeoutExpired:
                     proc.kill()
                     proc.wait(timeout=10)
+
+
+def check_singbox_domain_suffix(repo: Path, work_dir: Path,
+                                srs_paths: dict[str, Path], sb_bin: Path) -> None:
+    """sing-box 子域名锚点（活测）：翻译后的 whitelist 规则里，
+    www.taobao.com 必须经 sing-box 走 direct。
+
+    做法：用 build_singbox_config() 翻出的 whitelist 规则拼最小配置，
+    出站换成两个本地标记 SOCKS 服务（direct 与 proxy 各一个）：
+    它们只完成 SOCKS5 握手、记下 CONNECT 里的域名、回成功后关闭，
+    不真的连外网。经 mixed 入站发探针，看连接落到哪个标记上：
+      www.bestcf.fxxk.dedyn.io → direct（判别锚点：该域名只被
+        手动直连规则覆盖，上游 cn / geolocation-!cn 均未收录——
+        2026-12-10 对照 dat 核实；旧翻译用 domain 精确匹配时它
+        会漏到 final proxy）
+      www.taobao.com → direct（链路检查；它同时也被 geosite:cn
+        覆盖，不能单独证明 manual 规则的翻译）
+      taobao.com → direct
+      google.com → proxy
+      quantserve.com → 哪个标记都不应收到（广告拦截 reject）
+    DNS 一节去掉（标记测试不需要解析，解析流量会污染标记记录）；
+    default_domain_resolver 保留 local 供出站拨号用。
+    """
+    import socket
+    import socketserver
+    import threading
+    import time
+
+    hits: list[tuple[str, str]] = []
+    hits_lock = threading.Lock()
+
+    class MarkerHandler(socketserver.BaseRequestHandler):
+        """最小 SOCKS5 服务端：握手后记下 CONNECT 的目标域名/端口。"""
+        marker = ""
+
+        def handle(self) -> None:
+            try:
+                self.request.settimeout(10)
+                head = self._read_exact(2)
+                if len(head) < 2 or head[0] != 5:
+                    return
+                self._read_exact(head[1])
+                self.request.sendall(b"\x05\x00")
+                req = self._read_exact(4)
+                if len(req) < 4 or req[1] != 1:
+                    return
+                atyp = req[3]
+                if atyp == 1:
+                    addr = socket.inet_ntoa(self._read_exact(4))
+                elif atyp == 3:
+                    n = self._read_exact(1)
+                    if not n:
+                        return
+                    addr = self._read_exact(n[0]).decode("utf-8", "replace")
+                elif atyp == 4:
+                    addr = socket.inet_ntop(socket.AF_INET6,
+                                            self._read_exact(16))
+                else:
+                    return
+                port_b = self._read_exact(2)
+                if len(port_b) < 2:
+                    return
+                port = int.from_bytes(port_b, "big")
+                with hits_lock:
+                    hits.append((self.marker, f"{addr}:{port}"))
+                self.request.sendall(
+                    b"\x05\x00\x00\x01\x00\x00\x00\x00\x00\x00")
+                time.sleep(0.2)
+            except OSError:
+                return
+
+        def _read_exact(self, n: int) -> bytes:
+            data = b""
+            while len(data) < n:
+                chunk = self.request.recv(n - len(data))
+                if not chunk:
+                    break
+                data += chunk
+            return data
+
+    def make_marker(tag: str) -> tuple[socketserver.ThreadingTCPServer, int]:
+        handler = type(f"Marker{tag}", (MarkerHandler,), {"marker": tag})
+        server = socketserver.ThreadingTCPServer(("127.0.0.1", 0), handler)
+        server.daemon_threads = True
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        return server, server.server_address[1]
+
+    direct_server, direct_port = make_marker("direct")
+    proxy_server, proxy_port = make_marker("proxy")
+    try:
+        cfg = build_singbox_config(repo, work_dir, srs_paths,
+                                   "whitelist.json", "proxy")
+        cfg_data = json.loads(cfg.read_text(encoding="utf-8"))
+        cfg_data.pop("dns", None)
+        cfg_data["outbounds"] = [
+            {"type": "socks", "tag": "proxy", "server": "127.0.0.1",
+             "server_port": proxy_port, "version": "5"},
+            {"type": "socks", "tag": "direct", "server": "127.0.0.1",
+             "server_port": direct_port, "version": "5"},
+            {"type": "block", "tag": "block"},
+        ]
+        cfg_data["inbounds"] = [
+            {"type": "mixed", "tag": "mixed-in", "listen": "127.0.0.1",
+             "listen_port": 11181}
+        ]
+        marker_cfg = work_dir / "singbox-marker.json"
+        marker_cfg.write_text(json.dumps(cfg_data, ensure_ascii=False,
+                                         indent=2), encoding="utf-8")
+        marker_port = 11181
+
+        log_path = work_dir / "singbox-marker.log"
+        with open(log_path, "w", encoding="utf-8") as log:
+            proc = subprocess.Popen([str(sb_bin), "run", "-c", str(marker_cfg)],
+                                    stdout=log, stderr=subprocess.STDOUT)
+            try:
+                deadline = time.time() + 20
+                started = False
+                while time.time() < deadline:
+                    if proc.poll() is not None:
+                        raise ValueError(
+                            "sing-box 标记测试启动失败，提前退出"
+                            f"（退出码 {proc.returncode}），见 {log_path}")
+                    if "sing-box started" in log_path.read_text(
+                            encoding="utf-8", errors="replace"):
+                        started = True
+                        break
+                    time.sleep(0.5)
+                if not started:
+                    raise ValueError("sing-box 标记测试启动超时，见 "
+                                     f"{log_path}")
+
+                def probe(domain: str) -> None:
+                    subprocess.run(
+                        ["curl", "-sS", "--socks5-hostname",
+                         f"127.0.0.1:{marker_port}", "--max-time", "10",
+                         "-o", "/dev/null", f"http://{domain}/"],
+                        capture_output=True, text=True, timeout=30)
+
+                def wait_hit(domain: str, timeout: float = 8.0
+                             ) -> str | None:
+                    deadline = time.time() + timeout
+                    while time.time() < deadline:
+                        with hits_lock:
+                            for marker, target in hits:
+                                if target.rsplit(":", 1)[0].lower() \
+                                        == domain.lower():
+                                    return marker
+                        time.sleep(0.25)
+                    return None
+
+                cases = [
+                    ("www.bestcf.fxxk.dedyn.io", "direct"),
+                    ("www.taobao.com", "direct"),
+                    ("taobao.com", "direct"),
+                    ("google.com", "proxy"),
+                ]
+                for domain, want in cases:
+                    with hits_lock:
+                        hits.clear()
+                    probe(domain)
+                    got = wait_hit(domain)
+                    if got != want:
+                        actual = got if got else "无出站（未命中任何标记）"
+                        raise ValueError(
+                            f"sing-box 子域名锚点失败: {domain} 期望走 "
+                            f"{want}，实际落到 {actual}")
+                    print(f"sing-box 子域名锚点: {domain} -> {got}: 通过")
+                with hits_lock:
+                    hits.clear()
+                probe("quantserve.com")
+                time.sleep(3)
+                with hits_lock:
+                    leaked = list(hits)
+                if leaked:
+                    raise ValueError(
+                        "sing-box 子域名锚点失败: quantserve.com 应被拦截，"
+                        f"却落到了标记服务: {leaked}")
+                print("sing-box 子域名锚点: quantserve.com 被拦截（无出站）: 通过")
+            finally:
+                if proc.poll() is None:
+                    proc.terminate()
+                    try:
+                        proc.wait(timeout=10)
+                    except subprocess.TimeoutExpired:
+                        proc.kill()
+                        proc.wait(timeout=10)
+    finally:
+        direct_server.shutdown()
+        proxy_server.shutdown()
 
 
 def main() -> int:
@@ -437,31 +688,43 @@ def main() -> int:
         print(f"收集到分类: geoip {sorted(geoip)}")
         srs_paths = check_srs(repo, srs_dir, geosite, geoip)
         check_dat_assertions(asset_dir, srs_dir, geosite, geoip)
+        strategies = load_template_strategies(repo)
 
         if not args.skip_xray:
             xray_bin = Path(args.xray)
             if not xray_bin.is_file():
                 raise ValueError(f"找不到 Xray 可执行文件: {xray_bin}")
-            cfg = build_xray_config(repo, work_dir)
             import os
             env = dict(os.environ)
             env["XRAY_LOCATION_ASSET"] = str(asset_dir)
-            out = subprocess.run(
-                [str(xray_bin), "run", "-test", "-c", str(cfg)],
-                env=env, capture_output=True, text=True, timeout=120)
-            if out.returncode != 0 or "Configuration OK" not in (out.stdout + out.stderr):
-                raise ValueError("Xray run -test 失败:\n" +
-                                 (out.stdout + out.stderr).strip()[-2000:])
-            print(f"Xray {XRAY_VERSION} run -test: 通过（Configuration OK）")
+            for routing_name in ROUTING_FILES:
+                strategy, _final = strategies[routing_name]
+                cfg = build_xray_config(repo, work_dir, routing_name,
+                                        strategy)
+                out = subprocess.run(
+                    [str(xray_bin), "run", "-test", "-c", str(cfg)],
+                    env=env, capture_output=True, text=True, timeout=120)
+                if out.returncode != 0 or "Configuration OK" not in (
+                        out.stdout + out.stderr):
+                    raise ValueError(
+                        f"Xray run -test 失败（{routing_name}）:\n" +
+                        (out.stdout + out.stderr).strip()[-2000:])
+                print(f"Xray {XRAY_VERSION} run -test（{routing_name}，"
+                      f"{strategy}）: 通过（Configuration OK）")
 
         if not args.skip_singbox:
             sb_bin = Path(args.singbox)
             if not sb_bin.is_file():
                 raise ValueError(f"找不到 sing-box 可执行文件: {sb_bin}")
-            cfg = build_singbox_config(repo, work_dir, srs_paths)
-            run([str(sb_bin), "check", "-c", str(cfg)], None,
-                f"sing-box {SINGBOX_VERSION} check")
-            smoke_start_singbox(sb_bin, cfg, work_dir, SINGBOX_VERSION)
+            for routing_name in ROUTING_FILES:
+                _strategy, final_tag = strategies[routing_name]
+                cfg = build_singbox_config(repo, work_dir, srs_paths,
+                                           routing_name, final_tag)
+                run([str(sb_bin), "check", "-c", str(cfg)], None,
+                    f"sing-box {SINGBOX_VERSION} check（{routing_name}）")
+                smoke_start_singbox(sb_bin, cfg, work_dir, SINGBOX_VERSION,
+                                    routing_name)
+            check_singbox_domain_suffix(repo, work_dir, srs_paths, sb_bin)
 
         print("verify_cores.py: 全部通过")
         return 0

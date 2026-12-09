@@ -30,8 +30,10 @@ geosite:cn / tld-cn，代理看 geolocation-!cn。已覆盖只打冗余
 import argparse
 import hashlib
 import json
+import os
 import sys
 import time
+import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
@@ -55,6 +57,17 @@ SOURCES = [
 DIRECT_CATS = ("cn", "tld-cn")          # 直连对照：上游国内分类
 PROXY_CATS = ("geolocation-!cn",)       # 代理对照：上游境外分类
 TOP_EXAMPLES = 50
+
+# (来源名, GitHub owner, 仓库, 文件路径)：取本次实际下载内容的
+# 最近一次提交 SHA，只记录、不锁定版本；API 查不到记 unknown。
+SOURCE_COMMITS = {
+    "v2fly-geolocation-cn": ("v2fly", "domain-list-community",
+                             "data/geolocation-cn"),
+    "felixonmars-accelerated-domains": ("felixonmars", "dnsmasq-china-list",
+                                        "accelerated-domains.china.conf"),
+    "acl4ssr-chinadomain": ("ACL4SSR", "ACL4SSR",
+                            "Clash/ChinaDomain.list"),
+}
 
 
 def read_varint(data: bytes, pos: int):
@@ -232,6 +245,33 @@ PARSERS = {"v2fly": parse_v2fly, "felixonmars": parse_felixonmars,
            "acl4ssr": parse_acl4ssr}
 
 
+def resolve_source_commit(owner: str, repo: str, path: str,
+                          token: str | None) -> str:
+    """取该文件最近一次提交的 SHA；失败只记 unknown，不阻塞构建。
+
+    注意：API 查询与文件下载之间若上游刚好有新提交，记录的 SHA
+    可能比下载内容新一个提交——这是记录精度的边界，不是错误。
+    """
+    url = (f"https://api.github.com/repos/{owner}/{repo}/commits"
+           f"?path={urllib.parse.quote(path)}&per_page=1")
+    headers = {"Accept": "application/vnd.github+json",
+               "User-Agent": "crosscheck_upstream.py"}
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    try:
+        req = urllib.request.Request(url, headers=headers)
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            commits = json.loads(resp.read().decode("utf-8"))
+        if isinstance(commits, list) and commits and commits[0].get("sha"):
+            return commits[0]["sha"]
+        print(f"警告: 取 {owner}/{repo} {path} 的 commit SHA 返回异常: "
+              f"{commits!r}", file=sys.stderr)
+    except Exception as exc:  # noqa: BLE001
+        print(f"警告: 取 {owner}/{repo} {path} 的 commit SHA 失败: {exc}"
+              "（记 unknown，不阻塞）", file=sys.stderr)
+    return "unknown"
+
+
 def download(url: str, dest: Path) -> None:
     last_exc = None
     for attempt in range(1, 4):
@@ -342,6 +382,14 @@ def main() -> int:
             gap_sources.setdefault(d, set()).add(name)
         print(f"{name}: 解析 {len(domains)} 个域名，缺口 {len(gaps)} 个")
 
+    # 2b. 三张外部表本次实际取到的 commit SHA（只记录，不锁定版本）。
+    token = os.environ.get("GH_TOKEN")
+    source_versions: dict[str, str] = {}
+    for name, (owner, repo, path) in SOURCE_COMMITS.items():
+        source_versions[name] = resolve_source_commit(owner, repo, path,
+                                                      token)
+        print(f"{name}: 最近提交 {source_versions[name]}")
+
     # 3. 手动规则覆盖检查
     custom_direct = read_custom(root / "custom-direct.txt")
     custom_proxy = read_custom(root / "custom-proxy.txt")
@@ -358,6 +406,11 @@ def main() -> int:
         "# 上游交叉验证报告",
         "",
         f"生成时间：{now}；geosite.dat SHA256：`{dat_sha}`。",
+        "来源版本："
+        f"v2fly-geolocation-cn={source_versions['v2fly-geolocation-cn']} "
+        "felixonmars-accelerated-domains="
+        f"{source_versions['felixonmars-accelerated-domains']} "
+        f"acl4ssr-chinadomain={source_versions['acl4ssr-chinadomain']}",
         "三张外部国内域名表对照 Loyalsoldier `geosite:cn` / `tld-cn`：",
         "在外部表里、但上游没覆盖的叫缺口。**缺口只报告、不自动采纳**，",
         "是否加进 `custom-direct.txt` 由 li 定。",
@@ -376,6 +429,21 @@ def main() -> int:
         f"{sum(1 for d in union_gaps if len(gap_sources[d]) == 3)} 个在三张表里都有，"
         f"{sum(1 for d in union_gaps if len(gap_sources[d]) == 2)} 个在两张表里，"
         f"{sum(1 for d in union_gaps if len(gap_sources[d]) == 1)} 个只在一张表里。",
+        "",
+        "## 来源版本",
+        "",
+        "本次实际取到的三张外部表的最近提交（只记录，不锁定版本；",
+        "API 查询与文件下载之间若上游刚好有新提交，记录的 SHA 可能",
+        "比下载内容新一个提交）。",
+        "",
+        "| 来源 | 文件路径 | 最近提交 |",
+        "|---|---|---|",
+        "| v2fly-geolocation-cn | v2fly/domain-list-community 的 data/geolocation-cn | "
+        f"`{source_versions['v2fly-geolocation-cn']}` |",
+        "| felixonmars-accelerated-domains | felixonmars/dnsmasq-china-list 的 accelerated-domains.china.conf | "
+        f"`{source_versions['felixonmars-accelerated-domains']}` |",
+        "| acl4ssr-chinadomain | ACL4SSR/ACL4SSR 的 Clash/ChinaDomain.list | "
+        f"`{source_versions['acl4ssr-chinadomain']}` |",
         "",
         "## 缺口例子（前 50 个，按出现来源数、再按字母排序）",
         "",

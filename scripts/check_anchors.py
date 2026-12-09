@@ -28,6 +28,9 @@ bittorrent 锚点（kind=bittorrent）：
   python3 scripts/check_anchors.py --xray ./tools/xray \
     --asset-dir ./publish --routing whitelist \
     --anchors tests/anchors.json
+
+域名解析策略按路由取自 v2rayN/template.json（唯一源头）：
+whitelist 用 IPOnDemand，其余用 AsIs，与模板一致。
 """
 
 import argparse
@@ -41,6 +44,8 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+
+ROUTING_FILES = ("whitelist.json", "global.json", "blacklist.json")
 
 LOG_RE = re.compile(r"accepted (?:tcp|udp):(\S+?):(\d+) \[(direct|proxy|block)\]")
 
@@ -73,8 +78,34 @@ def wait_port(port: int, timeout: float = 20.0) -> None:
     raise ValueError(f"Xray {timeout} 秒内未在 127.0.0.1:{port} 上监听")
 
 
+def load_template_strategies(repo: Path) -> dict[str, str]:
+    """从 v2rayN/template.json 读各预设的 domainStrategy：{路由文件名: 策略}。
+
+    三套路由的策略以 template.json 为唯一源头，不在脚本里手写
+    第二份；读不到或对不上 ROUTING_FILES 即失败（fail-closed）。
+    """
+    template = load_json(repo / "v2rayN" / "template.json")
+    items = template.get("routingItems")
+    if not isinstance(items, list):
+        raise ValueError("template.json: routingItems 不是数组")
+    by_file: dict[str, str] = {}
+    for item in items:
+        url = item.get("url", "")
+        fname = url.rsplit("/", 1)[-1] if "/" in url else ""
+        strategy = item.get("domainStrategy")
+        if not fname or strategy not in ("IPOnDemand", "IPIfNonMatch",
+                                         "AsIs"):
+            raise ValueError(f"template.json: 路由项不完整或策略非法: {item!r}")
+        by_file[fname] = strategy
+    for name in ROUTING_FILES:
+        if name not in by_file:
+            raise ValueError(f"template.json: 缺少 {name} 对应的路由项")
+    return by_file
+
+
 def build_config(repo: Path, routing_name: str, work_dir: Path,
-                 port: int, anchors: list[dict]) -> Path:
+                 port: int, anchors: list[dict],
+                 domain_strategy: str) -> Path:
     rules = load_json(repo / "v2rayN" / f"{routing_name}.json")
     dns = load_json(repo / "v2rayN" / "dns_v2ray_normal.json")
     xray_rules = []
@@ -107,7 +138,7 @@ def build_config(repo: Path, routing_name: str, work_dir: Path,
             {"tag": "direct", "protocol": "freedom"},
             {"tag": "block", "protocol": "blackhole"},
         ],
-        "routing": {"domainStrategy": "IPOnDemand", "rules": xray_rules},
+        "routing": {"domainStrategy": domain_strategy, "rules": xray_rules},
         "dns": dns,
     }
     path = work_dir / f"xray-anchors-{routing_name}.json"
@@ -236,7 +267,7 @@ def main() -> int:
     parser.add_argument("--asset-dir", default=None,
                         help="geo dat 目录（默认 <repo>/publish）")
     parser.add_argument("--routing", default="whitelist",
-                        choices=["whitelist", "blacklist"])
+                        choices=["whitelist", "global", "blacklist"])
     parser.add_argument("--anchors", default=None,
                         help="锚点文件（默认 <repo>/tests/anchors.json）")
     parser.add_argument("--work-dir", default=None,
@@ -267,9 +298,12 @@ def main() -> int:
         if not anchors:
             raise ValueError(
                 f"{anchors_path} 里没有 routing={args.routing} 的锚点")
+        strategies = load_template_strategies(repo)
+        domain_strategy = strategies[f"{args.routing}.json"]
 
         port = free_port()
-        cfg = build_config(repo, args.routing, work_dir, port, anchors)
+        cfg = build_config(repo, args.routing, work_dir, port, anchors,
+                           domain_strategy)
         env = dict(os.environ)
         env["XRAY_LOCATION_ASSET"] = str(asset_dir.resolve())
         log_path = work_dir / "access.log"

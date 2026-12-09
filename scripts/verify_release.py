@@ -4,11 +4,20 @@
 严格独立：不 import 仓库里任何其他脚本；protobuf 解析是这里
 自己写的最小实现（约 40 行），只用标准库 + urllib。
 
-查五件事：
+查七件事：
   1. 最新 Release 的 geoip.dat / geosite.dat（跟随重定向下载，
      用同 Release 的 .sha256sum 校验）能下载且哈希对得上；
   2. Release 的 manifest.json 与 release 分支的 manifest.json
-     比对 geoip_sha256 / geosite_sha256 / build_hash；
+     比对 geoip_sha256 / geosite_sha256 / build_hash 等字段；
+     另核对 source_hash、repo_commit、geodat2srs_ref、Xray /
+     sing-box 版本、crosscheck_gaps（各与独立来源比对），
+     upstream_tag 只要求非空（缺失时只提示、不拦，旧版
+     Release 还没有这个字段）；
+  2b. build_hash 重算：按 build_hash.py 的算法，从线上 Raw
+     main 的 v2rayN/*.json 内容 + scripts/*.py 与 tests/* 内容
+     + build.yml 的工具版本重算，再比对 manifest.build_hash
+     （Release 与分支两份都比）；重算函数是本文件独立实现，
+     不 import build_hash.py；
   3. 路由 JSON 引用的每个 geosite:/geoip: 分类在 dat 里存在；
   4. GitHub API 列出 release 分支 sing-box/rule-set-geosite/ 与
      rule-set-geoip/ 的文件清单，核对使用分类（动态收集）的 .srs 都在
@@ -181,6 +190,51 @@ def github_api(url: str, token: str | None) -> object:
 
 def sha256_hex(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
+
+
+# --- build_hash 重算（与 scripts/build_hash.py 同算法，独立实现） ---
+
+def compute_build_hash(v2rayn_files: dict[str, bytes],
+                       code_files: dict[str, bytes],
+                       geodat2srs_ref: str, xray_version: str,
+                       singbox_version: str) -> str:
+    """按 build_hash.compute 的顺序重算：v2rayN 文件按裸文件名排序
+    （名 + \\0 + 内容 + \\0），再 scripts/*.py 与 tests/* 按相对
+    路径排序（相对路径 + \\0 + 内容 + \\0），最后三个版本字段。
+
+    v2rayn_files: {裸文件名: 内容}；code_files: {相对路径: 内容}，
+    如 "scripts/build_routing.py"、"tests/anchors.json"。
+    """
+    digest = hashlib.sha256()
+    for name in sorted(v2rayn_files):
+        digest.update(name.encode("utf-8"))
+        digest.update(b"\0")
+        digest.update(v2rayn_files[name])
+        digest.update(b"\0")
+    for rel in sorted(code_files):
+        digest.update(rel.encode("utf-8"))
+        digest.update(b"\0")
+        digest.update(code_files[rel])
+        digest.update(b"\0")
+    for field in (geodat2srs_ref, xray_version, singbox_version):
+        digest.update(field.encode("utf-8"))
+        digest.update(b"\0")
+    return digest.hexdigest()
+
+
+def parse_workflow_env(build_yml_text: str) -> dict[str, str]:
+    """从 build.yml 文本读 env 块的三个工具版本字段。
+
+    只匹配行首（可缩进）的 `KEY: value` 形式，run 块里出现的
+    `$XRAY_VERSION` 这类引用不会被误认；值两边的引号去掉。
+    """
+    env: dict[str, str] = {}
+    for key in ("GEODAT2SRS_REF", "XRAY_VERSION", "SINGBOX_VERSION"):
+        m = re.search(rf"(?m)^[ \t]*{key}:[ \t]*[\"']?([0-9A-Za-z._-]+)[\"']?[ \t]*$",
+                      build_yml_text)
+        if m:
+            env[key] = m.group(1)
+    return env
 
 
 # --- 收集路由/DNS 引用的分类（本文件自己写） ---
@@ -377,7 +431,9 @@ def main() -> int:
             branch_manifest = json.loads(http_get(
                 "https://raw.githubusercontent.com/"
                 f"{repo}/release/manifest.json").decode("utf-8"))
-            for key in ("geoip_sha256", "geosite_sha256", "build_hash"):
+            for key in ("geoip_sha256", "geosite_sha256", "build_hash",
+                        "geodat2srs_ref", "xray_version", "singbox_version",
+                        "crosscheck_gaps", "repo_commit", "upstream_tag"):
                 check(f"manifest 一致: {key}",
                       release_manifest.get(key) == branch_manifest.get(key),
                       f"Release {release_manifest.get(key)} / "
@@ -390,25 +446,144 @@ def main() -> int:
                   == sha256_hex(dats["geosite.dat"]))
 
             # 3. 路由 JSON 与 DNS 文件（线上 Raw，或本地 --routing-dir）。
+            # 同时留一份原始字节，供后面的 build_hash 重算用。
             raw_main = f"https://raw.githubusercontent.com/{repo}/main/v2rayN"
             routing: dict[str, object] = {}
             dns_files: dict[str, object] = {}
+            v2rayn_raw: dict[str, bytes] = {}
             if args.routing_dir:
                 rdir = Path(args.routing_dir)
                 for name in ROUTING_FILES + ("template.json",):
-                    routing[name] = json.loads(
-                        (rdir / name).read_text(encoding="utf-8"))
+                    raw = (rdir / name).read_bytes()
+                    v2rayn_raw[name] = raw
+                    routing[name] = json.loads(raw.decode("utf-8"))
                 # DNS 文件仍从线上取（--routing-dir 只替换路由文件）。
-                for name in DNS_FILES:
-                    dns_files[name] = json.loads(
-                        http_get(f"{raw_main}/{name}").decode("utf-8"))
+                for name in DNS_FILES + ("v2ray.json", "sing_box.json"):
+                    raw = http_get(f"{raw_main}/{name}")
+                    v2rayn_raw[name] = raw
+                    if name in DNS_FILES:
+                        dns_files[name] = json.loads(raw.decode("utf-8"))
             else:
-                for name in ROUTING_FILES + ("template.json",):
-                    routing[name] = json.loads(
-                        http_get(f"{raw_main}/{name}").decode("utf-8"))
-                for name in DNS_FILES:
-                    dns_files[name] = json.loads(
-                        http_get(f"{raw_main}/{name}").decode("utf-8"))
+                for name in (ROUTING_FILES + ("template.json",) + DNS_FILES
+                             + ("v2ray.json", "sing_box.json")):
+                    raw = http_get(f"{raw_main}/{name}")
+                    v2rayn_raw[name] = raw
+                    if name in ROUTING_FILES + ("template.json",):
+                        routing[name] = json.loads(raw.decode("utf-8"))
+                    elif name in DNS_FILES:
+                        dns_files[name] = json.loads(raw.decode("utf-8"))
+
+            # 2b. manifest 字段核对（独立来源）与 build_hash 重算。
+            build_yml = http_get(
+                "https://raw.githubusercontent.com/"
+                f"{repo}/main/.github/workflows/build.yml").decode("utf-8")
+            env = parse_workflow_env(build_yml)
+            for key in ("GEODAT2SRS_REF", "XRAY_VERSION", "SINGBOX_VERSION"):
+                check(f"build.yml env 有 {key}", key in env,
+                      f"值={env.get(key)!r}")
+            sha40 = re.compile(r"[0-9a-f]{40}")
+            check("manifest geodat2srs_ref 是 40 位十六进制",
+                  bool(sha40.fullmatch(
+                      str(release_manifest.get("geodat2srs_ref") or ""))),
+                  f"值={release_manifest.get('geodat2srs_ref')!r}")
+            check("manifest geodat2srs_ref 与 build.yml 一致",
+                  release_manifest.get("geodat2srs_ref")
+                  == env.get("GEODAT2SRS_REF"))
+            check("manifest xray_version 与 build.yml 一致",
+                  release_manifest.get("xray_version")
+                  == env.get("XRAY_VERSION"),
+                  f"manifest {release_manifest.get('xray_version')!r} / "
+                  f"build.yml {env.get('XRAY_VERSION')!r}")
+            check("manifest singbox_version 与 build.yml 一致",
+                  release_manifest.get("singbox_version")
+                  == env.get("SINGBOX_VERSION"),
+                  f"manifest {release_manifest.get('singbox_version')!r} / "
+                  f"build.yml {env.get('SINGBOX_VERSION')!r}")
+            repo_commit = str(release_manifest.get("repo_commit") or "")
+            check("manifest repo_commit 是 40 位十六进制",
+                  bool(sha40.fullmatch(repo_commit)),
+                  f"值={repo_commit!r}")
+            if sha40.fullmatch(repo_commit):
+                try:
+                    commit = github_api(
+                        f"https://api.github.com/repos/{repo}/commits/"
+                        f"{repo_commit}", token)
+                    check("manifest repo_commit 在 GitHub 上存在",
+                          isinstance(commit, dict)
+                          and commit.get("sha") == repo_commit)
+                except ValueError as exc:
+                    check("manifest repo_commit 在 GitHub 上存在", False,
+                          str(exc))
+            source_hash = release_manifest.get("source_hash") or {}
+            check("manifest source_hash.geoip_dat 与实际 geoip.dat 一致",
+                  source_hash.get("geoip_dat")
+                  == sha256_hex(dats["geoip.dat"]))
+            check("manifest source_hash.geosite_dat 与实际 geosite.dat 一致",
+                  source_hash.get("geosite_dat")
+                  == sha256_hex(dats["geosite.dat"]))
+            report = http_get(
+                "https://raw.githubusercontent.com/"
+                f"{repo}/main/crosscheck-report.md").decode("utf-8")
+            m_gaps = re.search(
+                r"三表合计缺口（去重）：\*\*(\d+)\*\*", report)
+            gaps = int(m_gaps.group(1)) if m_gaps else None
+            check("crosscheck-report.md 能读出缺口数",
+                  gaps is not None, f"读到 {gaps}")
+            check("manifest crosscheck_gaps 是非负整数",
+                  isinstance(release_manifest.get("crosscheck_gaps"), int)
+                  and release_manifest.get("crosscheck_gaps") >= 0,
+                  f"值={release_manifest.get('crosscheck_gaps')!r}")
+            check("manifest crosscheck_gaps 与报告一致",
+                  release_manifest.get("crosscheck_gaps") == gaps,
+                  f"manifest {release_manifest.get('crosscheck_gaps')} / "
+                  f"报告 {gaps}")
+            upstream_tag = release_manifest.get("upstream_tag")
+            if upstream_tag is None:
+                print("提示: manifest 无 upstream_tag（旧版 Release，"
+                      "P1-9 之前），本次不拦")
+            else:
+                check("manifest upstream_tag 非空",
+                      isinstance(upstream_tag, str) and bool(upstream_tag.strip()),
+                      f"值={upstream_tag!r}")
+            # build_hash 重算：scripts/*.py 与 tests/* 从 main 分支
+            # 文件树取清单（Git Trees API，recursive=1）。
+            tree_main = github_api(
+                f"https://api.github.com/repos/{repo}/git/trees/"
+                f"main?recursive=1", token)
+            if isinstance(tree_main, dict) and tree_main.get("message"):
+                raise ValueError(
+                    "GitHub API 取 main 分支文件树失败: "
+                    f"{tree_main.get('message')}")
+            if not isinstance(tree_main, dict) or "tree" not in tree_main:
+                raise ValueError("GitHub API 返回的文件树格式异常")
+            if tree_main.get("truncated"):
+                raise ValueError(
+                    "GitHub API 返回的文件树被截断，无法准确重算，拒绝裁决")
+            code_files: dict[str, bytes] = {}
+            for entry in tree_main["tree"]:
+                if entry.get("type") != "blob":
+                    continue
+                path = entry.get("path", "")
+                if (path.startswith("scripts/") and path.endswith(".py")) \
+                        or path.startswith("tests/"):
+                    code_files[path] = http_get(
+                        "https://raw.githubusercontent.com/"
+                        f"{repo}/main/{path}")
+            recomputed = compute_build_hash(
+                v2rayn_raw, code_files, env.get("GEODAT2SRS_REF", ""),
+                env.get("XRAY_VERSION", ""), env.get("SINGBOX_VERSION", ""))
+            print(f"build_hash 重算: {recomputed} "
+                  f"（v2rayN {len(v2rayn_raw)} 个文件 + "
+                  f"scripts/tests {len(code_files)} 个文件）")
+            check("build_hash 重算与 Release manifest 一致",
+                  recomputed == release_manifest.get("build_hash"),
+                  f"重算 {recomputed} / "
+                  f"manifest {release_manifest.get('build_hash')}")
+            check("build_hash 重算与分支 manifest 一致",
+                  recomputed == branch_manifest.get("build_hash"),
+                  f"重算 {recomputed} / "
+                  f"manifest {branch_manifest.get('build_hash')}")
+
             geosite_used, geoip_used = collect_categories(routing, dns_files)
             print(f"使用分类: geosite {len(geosite_used)} 个，"
                   f"geoip {len(geoip_used)} 个")

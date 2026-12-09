@@ -26,10 +26,17 @@
   没有变成 ip 0.0.0.0/0（归一化是 master 才有的行为）。定案不切。
 
 模板版本规则：v2rayN 导入路由模板时，同版本前缀已存在就直接跳过、
-  导入后 Url 被清空、再导是追加不是覆盖。所以 TEMPLATE_VERSION
-  每次改路由规则必须升一版（当前 CNv4），否则客户端收不到改动；
-  改手动规则后要在 v2rayN 里重新导入一次，并删掉旧版本
-  （如 CNv3-绕过大陆）的路由项。
+  导入后 Url 被清空、再导是追加不是覆盖。所以路由规则一改，版本号
+  必须跟着升，否则客户端收不到改动；改手动规则后要在 v2rayN 里重新
+  导入一次，并删掉旧版本（如 CNv3-绕过大陆）的路由项。
+  升版是自动的，不用人手改常量：本脚本拿生成内容和磁盘上已提交
+  的文件比对——template.json 的路由项内容，和三套路由 JSON 文件
+  本身，两处都要比（只比路由项不够：改手动规则只改路由文件，
+  路由项里只有备注与地址，内容根本不变）；两处都相同沿用已提交
+  版本号，任一处不同数字自动加一（CNv4→CNv5）。
+  同一份内容跑两次不会重复升版（幂等）；版本号格式保持 CN+数字，
+  因为 v2rayN 按版本前缀判跳过。TEMPLATE_VERSION 常量只是兜底：
+  读不到已提交文件、或版本号格式不对时才用它。
 
   注意：template.json 里故意不写 domainStrategy4Singbox。这个字段
   是 v2.1 按第三份复审建议加的，只核实了“字段会被 v2rayN 读取”，
@@ -55,7 +62,9 @@
   - outboundTag 只允许 proxy / direct / block（小写）。
 """
 
+import hashlib
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -70,8 +79,11 @@ ALLOWED_TAGS = {"proxy", "direct", "block"}
 FORBIDDEN_SUBSTRINGS = ("category-games@cn",)
 FORBIDDEN_EXACT = {"geosite:adobe", "domain:adobe"}
 
-# 路由模板版本：每次改路由规则必须升一版，见模块 docstring。
+# 路由模板版本兜底值：只有读不到已提交的 template.json、或其
+# 版本号格式不是 CN+数字时才用。正常情况版本号按内容自动升版，
+# 见 resolve_template_version()。
 TEMPLATE_VERSION = "CNv4"
+VERSION_RE = re.compile(r"^CNv(\d+)$")
 REPO = "johnnyliat/v2ray-rules-dat-enhanced"
 TEMPLATE_ITEMS = [
     {
@@ -229,12 +241,36 @@ def rule(tag, remarks, **fields):
 
 
 def read_custom(path: Path, allow_empty: bool = False) -> list[str]:
+    """读 custom 文件，返回归一化后的条目。
+
+    归一化（fail-closed）：前缀不区分大小写；domain: 的值转小写、
+    去行尾点；geosite: 的分类名转小写；值为空、含空白或非法字符、
+    前缀不是 domain:/geosite:、归一化后重复，都直接报错停发。
+    空行与 # 注释行跳过。"""
     entries: list[str] = []
     for lineno, raw in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
         line = raw.strip()
         if not line or line.startswith("#"):
             continue
-        if not (line.startswith("domain:") or line.startswith("geosite:")):
+        if ":" not in line:
+            raise ValueError(f"{path.name}:{lineno}: 不支持的格式: {line!r}（只允许 domain: / geosite:）")
+        prefix, value = line.split(":", 1)
+        prefix = prefix.strip().lower()
+        value = value.strip()
+        if prefix == "domain":
+            value = value.lower().rstrip(".")
+            if not value or any(c.isspace() for c in value) \
+                    or not re.fullmatch(r"[a-z0-9]([a-z0-9.-]*[a-z0-9])?",
+                                        value):
+                raise ValueError(f"{path.name}:{lineno}: 非法域名: {line!r}")
+            line = f"domain:{value}"
+        elif prefix == "geosite":
+            value = value.lower()
+            if not value or any(c.isspace() for c in value) \
+                    or not re.fullmatch(r"[a-z0-9_!@.-]+", value):
+                raise ValueError(f"{path.name}:{lineno}: 非法分类名: {line!r}")
+            line = f"geosite:{value}"
+        else:
             raise ValueError(f"{path.name}:{lineno}: 不支持的格式: {line!r}（只允许 domain: / geosite:）")
         if line in entries:
             raise ValueError(f"{path.name}:{lineno}: 重复条目: {line!r}")
@@ -407,8 +443,68 @@ def verify(name: str, rules: list[dict], direct: list[str], proxy: list[str],
             raise ValueError("blacklist.json: 境外公共DNS域名与官方 sample 不一致")
 
 
-def build_template() -> dict:
-    """生成 v2rayN/template.json：三套路由的入口 + 版本号。
+def content_hash(data) -> str:
+    """任意 JSON 内容的哈希：规范 JSON（排序键、紧凑分隔）。"""
+    blob = json.dumps(data, ensure_ascii=False, sort_keys=True,
+                      separators=(",", ":")).encode("utf-8")
+    return hashlib.sha256(blob).hexdigest()
+
+
+def resolve_template_version(items: list, outputs: dict) -> str:
+    """按内容自动决定模板版本号（见模块 docstring）。
+
+    比对两处已提交内容：template.json 的 routingItems，和三套路由
+    JSON 文件本身。注意只比 routingItems 是不够的——改手动规则
+    只改 whitelist.json 等文件，routingItems 里只有备注与地址，
+    内容根本不变；必须把路由文件内容也算进来，版本号才会跟着升。
+    两处都相同 → 沿用已提交版本号（幂等，同一内容跑两次不重复
+    升版）；任一处不同 → 数字加一（CNv4→CNv5）。读不到文件、
+    格式不对 → 用 TEMPLATE_VERSION 常量兜底；某套路由文件在磁盘
+    上缺失或损坏 → 按“变了”处理（宁可多升一版，不可漏升）。
+    """
+    committed_path = V2RAYN / "template.json"
+    try:
+        committed = json.loads(committed_path.read_text(encoding="utf-8"))
+    except Exception:  # noqa: BLE001 - 文件缺失或损坏都走兜底
+        return TEMPLATE_VERSION
+    old_version = committed.get("version")
+    old_items = committed.get("routingItems")
+    if not isinstance(old_version, str) or not isinstance(old_items, list):
+        return TEMPLATE_VERSION
+    changed = content_hash(items) != content_hash(old_items)
+    for name, rules in outputs.items():
+        try:
+            on_disk = json.loads((V2RAYN / name).read_text(encoding="utf-8"))
+        except Exception:  # noqa: BLE001 - 缺失或损坏都按变了处理
+            changed = True
+            break
+        if content_hash(rules) != content_hash(on_disk):
+            changed = True
+            break
+    if not changed:
+        return old_version
+    match = VERSION_RE.match(old_version)
+    if not match:
+        return TEMPLATE_VERSION
+    return f"CNv{int(match.group(1)) + 1}"
+
+
+def build_template_items() -> list:
+    """生成 template.json 的 routingItems（不含版本号）。"""
+    items = []
+    for spec in TEMPLATE_ITEMS:
+        items.append({
+            "domainStrategy": spec["domainStrategy"],
+            "finalOutboundTag": spec["finalOutboundTag"],
+            "remarks": spec["remarks"],
+            "url": ("https://raw.githubusercontent.com/"
+                    f"{REPO}/main/v2rayN/{spec['file']}"),
+        })
+    return items
+
+
+def build_template(version: str) -> dict:
+    """生成 v2rayN/template.json：三套路由的入口 + 按内容定的版本号。
 
     domainStrategy 驼峰键名能被 v2rayN 正确解析
     （JsonUtils.PropertyNameCaseInsensitive = true）。
@@ -424,22 +520,13 @@ def build_template() -> dict:
     sing-box 启动即 FATAL。不写该键时 v2rayN 生成裸 resolve 规则，
     全局 IPOnDemand 的预解析照常工作（Linux 7.25.6 实测证实）。
     """
-    items = []
-    for spec in TEMPLATE_ITEMS:
-        items.append({
-            "domainStrategy": spec["domainStrategy"],
-            "finalOutboundTag": spec["finalOutboundTag"],
-            "remarks": spec["remarks"],
-            "url": ("https://raw.githubusercontent.com/"
-                    f"{REPO}/main/v2rayN/{spec['file']}"),
-        })
-    return {"routingItems": items, "version": TEMPLATE_VERSION}
+    return {"routingItems": build_template_items(), "version": version}
 
 
-def verify_template(template: dict) -> None:
-    if template.get("version") != TEMPLATE_VERSION:
+def verify_template(template: dict, version: str) -> None:
+    if template.get("version") != version:
         raise ValueError(
-            f"template.json: 版本不是 {TEMPLATE_VERSION}: {template.get('version')!r}")
+            f"template.json: 版本不是 {version}: {template.get('version')!r}")
     items = template.get("routingItems")
     if not isinstance(items, list) or len(items) != len(TEMPLATE_ITEMS):
         raise ValueError("template.json: routingItems 数量不对")
@@ -496,13 +583,18 @@ def main() -> int:
     }
     for name, rules in outputs.items():
         verify(name, rules, direct, proxy, block)
+    # 先定版本号、再写文件：定版本要拿生成内容和磁盘上已提交的
+    # 路由文件比对，写完再比就没了（磁盘已被新内容覆盖）。
+    items = build_template_items()
+    version = resolve_template_version(items, outputs)
+    for name, rules in outputs.items():
         (V2RAYN / name).write_text(dump(rules), encoding="utf-8")
         print(f"{name}: {len(rules)} 条规则，手动直连 {len(direct)} 条，"
               f"手动代理 {len(proxy)} 条，手动拦截 {len(block)} 条")
-    template = build_template()
-    verify_template(template)
+    template = build_template(version)
+    verify_template(template, version)
     (V2RAYN / "template.json").write_text(dump(template), encoding="utf-8")
-    print(f"template.json: 版本 {TEMPLATE_VERSION}，{len(template['routingItems'])} 个路由项")
+    print(f"template.json: 版本 {version}，{len(template['routingItems'])} 个路由项")
     print("build_routing.py: 生成并校验通过")
     return 0
 
