@@ -21,10 +21,25 @@ tun_singbox_dns.json），手动直连/代理域名同步进 DNS 分流：手动
   解析到私有 IP 的内网域名会在 geoip:private 那条命中直连。
   1 广告拦截 -> 2 阻断 UDP 443 -> 3 局域网域名直连
   -> 4 手动直连 -> 5 手动代理 -> 6 中国公共 DNS 域名直连
-  -> 7 国内域名直连 -> 8 .cn 直连 -> 9 Apple/Google 中国节点直连
-  -> 10 境外域名代理 -> 11 局域网 IP 直连 -> 12 中国公共 DNS IP 直连
-  -> 13 国内 IP 直连（IPOnDemand：走到 IP 规则时才解析）
-  -> 14 其余全部代理
+  -> 7 Google 全部代理 -> 8 国内域名直连 -> 9 .cn 直连
+  -> 10 Apple 中国节点直连 -> 11 境外域名代理 -> 12 局域网 IP 直连
+  -> 13 中国公共 DNS IP 直连 -> 14 国内 IP 直连
+  （IPOnDemand：走到 IP 规则时才解析）
+  -> 15 其余全部代理
+
+  注意：Google 代理规则必须排在 geosite:cn 之前。geosite:cn
+  里本身就有 Google 域名（2026-12-11 解析 Loyalsoldier
+  geosite.dat 核实：google-cn 的 112 条里 109 条同时也是
+  geosite:cn 的 Full 条目，如 fonts.gstatic.com、ssl.gstatic.com、
+  update.googleapis.com），只把 google-cn 从直连里拿掉不够，
+  它还会命中 geosite:cn 走直连。Google 代理提前到 cn 之前，
+  才能保证所有 Google 域名都走代理、出口统一（2026-12-10
+  li 的 Gemini 图标字体加载失败就是这个撕裂：Gemini 页面走
+  代理、fonts.gstatic.com 走直连，一次访问两个国家出口）。
+  Google 在中国没有服务器、直连走 GFW 极不稳定，所以全走代理；
+  Apple 中国节点（apple-cn）保留直连：苹果在中国有真实基建
+  （云上贵州 GCBD），apple-cn 的条目是苹果指定的中国端点，
+  直连稳定，改代理反而更慢、还可能影响区服判断。
 
   注意：不要改回 IPIfNonMatch。2026-12-09 两次实测都证伪了它：
   原生 Xray 配置 + 最后一条无条件兜底下，IPIfNonMatch 第一轮就命中
@@ -269,7 +284,6 @@ DNS_XRAY_DOMESTIC_GEOSITE = [
     "geosite:cn",
     "geosite:tld-cn",
     "geosite:apple-cn",
-    "geosite:google-cn",
 ]
 
 # sing-box DNS（dns_singbox_normal.json 与 tun_singbox_dns.json，
@@ -298,7 +312,6 @@ DNS_SINGBOX_DOMESTIC_RULE_SETS = [
     "geosite-cn",
     "geosite-tld-cn",
     "geosite-apple-cn",
-    "geosite-google-cn",
 ]
 
 
@@ -361,12 +374,19 @@ def build_whitelist(direct: list[str], proxy: list[str],
         rule("direct", "手动直连", domain=list(direct)),
         rule("proxy", "手动代理", domain=list(proxy)),
         rule("direct", "中国公共DNS直连", domain=list(CN_DNS_DOMAINS)),
+        # Google 全部代理必须排在 geosite:cn 之前：geosite:cn 里
+        # 本身就有 Google 域名（112 条 google-cn 里 109 条同时也是
+        # cn 的 Full 条目），放 cn 后面会被 cn 截胡走直连。
+        # 2026-12-10 li 的 Gemini 图标字体加载失败就是这个原因。
+        rule("proxy", "Google全部代理", domain=["geosite:google"]),
         rule("direct", "国内域名直连", domain=["geosite:cn"]),
         rule("direct", ".cn域名直连", domain=["geosite:tld-cn"]),
-        rule("direct", "Apple/Google中国节点直连",
-             domain=["geosite:apple-cn", "geosite:google-cn"]),
+        # 只有 Apple 中国节点直连：google-cn 已拿掉，Google 全部
+        # 走代理（见上一条）。apple-cn 保留直连，证据见模块 docstring。
+        rule("direct", "Apple中国节点直连",
+             domain=["geosite:apple-cn"]),
         rule("proxy", "境外域名代理",
-             domain=["geosite:google", "geosite:geolocation-!cn"]),
+             domain=["geosite:geolocation-!cn"]),
         rule("direct", "局域网IP直连", ip=["geoip:private"]),
         rule("direct", "中国公共DNS IP直连", ip=list(CN_DNS_IPS)),
         rule("direct", "国内IP直连（IPOnDemand：走到 IP 规则时才解析）", ip=["geoip:cn"]),
@@ -396,8 +416,9 @@ def build_blacklist(block: list[str] | None = None) -> list[dict]:
     #  - “手动拦截”插在广告拦截之后、局域网规则之前（与另两套一致）。
     # Google 用 geosite:google（官方原文），google.com 走代理；
     # 不要只写 googleapis.cn/gstatic.com，那会漏掉 google.com。
-    # 注意：将来若把 apple-cn/google-cn 的直连主张加进黑名单，
-    # 必须排在 geoip:google 代理之前，否则首条命中就被代理走了。
+    # 注意：Google 全走代理，google-cn 不再是直连分类。将来若把
+    # apple-cn 的直连主张加进黑名单，必须排在 geoip:google
+    # 代理之前，否则首条命中就被代理走了。
     rules = [
         rule("direct", "bittorrent直连", protocol=["bittorrent"]),
         rule("block", "广告拦截", domain=["geosite:category-ads-all"]),
@@ -437,10 +458,15 @@ def build_dns_v2ray(direct: list[str], proxy: list[str],
 
     服务器顺序（Xray DNS 按顺序先命中先生效）：
       1 手动代理域名走远程 DNS（两条，1.1.1.1 与 dns.google）
-      2 境外域名（geolocation-!cn）走远程 DNS
-      3 国内域名走国内 DNS（223.5.5.5 / 119.29.29.29，
-        原有四分类 + 手动直连条目原样追加）
-      4 默认兜底（两条远程 DoH）
+      2 Google 域名走远程 DNS（geosite:google，不加 expectIPs：
+        Google 全走代理，DNS 也必须走远程，不能让 DNS 还走国内
+        而流量走代理——geosite:cn 里本身就有 Google 域名，
+        不先 catch 住就会落到国内规则、用 223.5.5.5 本地解析，
+        造成 DNS 与流量不一致）
+      3 境外域名（geolocation-!cn）走远程 DNS
+      4 国内域名走国内 DNS（223.5.5.5 / 119.29.29.29，
+        原有三分类 + 手动直连条目原样追加）
+      5 默认兜底（两条远程 DoH）
     手动代理规则必须排在国内规则前面：ip.cn 在 geosite:cn 里，
     不先 catch 住就会落到国内规则、用 223.5.5.5 本地解析，
     而路由是走代理的，造成 DNS 泄露。代理规则不加 expectIPs：
@@ -451,14 +477,19 @@ def build_dns_v2ray(direct: list[str], proxy: list[str],
     # 与 geosite:binance；不加 expectIPs，见上）。
     for addr in DNS_XRAY_REMOTE:
         servers.append({"address": addr, "domains": list(proxy)})
-    # 2. 境外域名走远程 DNS（原有）。
+    # 2. Google 域名走远程 DNS：Google 全走代理，DNS 也走远程。
+    # 必须排在国内规则之前——geosite:cn 里有 Google 域名，
+    # 不先 catch 住就会落到国内规则、用国内 DNS 解析。
+    for addr in DNS_XRAY_REMOTE:
+        servers.append({"address": addr, "domains": ["geosite:google"]})
+    # 3. 境外域名走远程 DNS（原有）。
     for addr in DNS_XRAY_REMOTE:
         servers.append({
             "address": addr,
             "domains": ["geosite:geolocation-!cn"],
             "expectIPs": ["geoip:!cn"],
         })
-    # 3. 国内域名走国内 DNS：原有四分类 + 手动直连条目原样追加。
+    # 4. 国内域名走国内 DNS：原有三分类 + 手动直连条目原样追加。
     domestic_domains = DNS_XRAY_DOMESTIC_GEOSITE + list(direct)
     for addr in DNS_XRAY_DOMESTIC_ADDRS:
         servers.append({
@@ -467,7 +498,7 @@ def build_dns_v2ray(direct: list[str], proxy: list[str],
             "expectIPs": ["geoip:cn"],
             "skipFallback": True,
         })
-    # 4. 默认兜底（原有）。
+    # 5. 默认兜底（原有）。
     for addr in DNS_XRAY_REMOTE:
         servers.append({"address": addr})
     return {"hosts": dict(DNS_XRAY_HOSTS), "servers": servers}
@@ -497,9 +528,14 @@ def build_dns_singbox(direct: list[str], proxy: list[str],
     两者都能命中远程规则（已用 decompile 逐个核实七个相关 SRS
     均为单条默认规则、无 invert）。
 
-    规则顺序：广告 → 手动代理远程 → 国内本地（含手动直连）
-    → final 远程。手动代理规则必须排在 geosite-cn 本地规则
-    之前，否则 ip.cn 会先命中本地规则、用 223.5.5.5 解析。
+    规则顺序：广告 → 手动代理远程 → Google 远程 → 国内本地
+    （含手动直连）→ final 远程。手动代理规则必须排在
+    geosite-cn 本地规则之前，否则 ip.cn 会先命中本地规则、
+    用 223.5.5.5 解析。Google 远程规则也必须排在国内本地规则
+    之前：geosite:cn 里本身就有 Google 域名（112 条 google-cn
+    里 109 条同时也是 cn 的 Full 条目），不先 catch 住就会落到
+    国内本地规则、用 223.5.5.5 解析，而路由是走代理的，
+    造成 DNS 与流量不一致。
     """
     proxy_domains = [e[len("domain:"):] for e in proxy
                      if e.startswith("domain:")]
@@ -518,6 +554,10 @@ def build_dns_singbox(direct: list[str], proxy: list[str],
         {
             "domain_suffix": proxy_domains,
             "rule_set": proxy_rulesets,
+            "server": "remote",
+        },
+        {
+            "rule_set": ["geosite-google"],
             "server": "remote",
         },
         {
@@ -540,7 +580,13 @@ def verify_dns(dns_v2ray: dict, dns_singbox: dict,
     - 生成的 DNS JSON 能解析（先序列化再解析一遍）；
     - Xray：手动代理的 domain 条目出现在国内规则之前，且不
       在国内规则的 domains 里；
+    - Xray：geosite:google 远程规则在国内规则之前，且国内规则
+      里没有 geosite:google-cn（Google 全走代理，DNS 也走远程；
+      geosite:cn 里本身就有 Google 域名，不先 catch 住就会落到
+      国内规则、用国内 DNS 解析）；
     - sing-box：手动代理规则排在 geosite-cn 本地规则之前；
+    - sing-box：geosite-google 远程规则在国内本地规则之前，
+      且国内本地规则的 rule_set 里没有 geosite-google-cn；
     - 手动直连的 domain 条目出现在国内规则里（两份都要查）。
     反向验证靠它：把代理规则顺序调换或删掉，都会在这里被拦下。
     """
@@ -578,6 +624,20 @@ def verify_dns(dns_v2ray: dict, dns_singbox: dict,
                 raise ValueError(
                     "dns_v2ray_normal.json: 国内规则含手动代理域名 "
                     f"{sorted(overlap)}")
+    # Google 远程规则必须在国内规则之前，且国内规则里不能有
+    # geosite:google-cn（Google 全走代理，DNS 也走远程）。
+    google_idx = next(
+        (i for i, s in enumerate(servers)
+         if isinstance(s, dict) and "geosite:google" in s.get("domains", [])),
+        None)
+    if google_idx is None:
+        raise ValueError("dns_v2ray_normal.json: Google 远程规则缺失")
+    if google_idx >= domestic_idx:
+        raise ValueError("dns_v2ray_normal.json: Google 远程规则不在国内规则之前")
+    for s in servers[domestic_idx:]:
+        if isinstance(s, dict) and "geosite:google-cn" in s.get("domains", []):
+            raise ValueError(
+                "dns_v2ray_normal.json: 国内规则含 geosite:google-cn")
     domestic_domains = set()
     for s in servers[domestic_idx:]:
         if isinstance(s, dict):
@@ -608,7 +668,23 @@ def verify_dns(dns_v2ray: dict, dns_singbox: dict,
     if proxy_rule_idx >= domestic_rule_idx:
         raise ValueError(
             "dns_singbox_normal.json: 手动代理规则不在国内本地规则之前")
+    # Google 远程规则必须在国内本地规则之前，且国内本地规则的
+    # rule_set 里不能有 geosite-google-cn。
+    google_rule_idx = next(
+        (i for i, r in enumerate(rules)
+         if isinstance(r, dict)
+         and "geosite-google" in r.get("rule_set", [])
+         and r.get("server") == "remote"),
+        None)
+    if google_rule_idx is None:
+        raise ValueError("dns_singbox_normal.json: Google 远程规则缺失")
+    if google_rule_idx >= domestic_rule_idx:
+        raise ValueError(
+            "dns_singbox_normal.json: Google 远程规则不在国内本地规则之前")
     domestic_rule = rules[domestic_rule_idx]
+    if "geosite-google-cn" in domestic_rule.get("rule_set", []):
+        raise ValueError(
+            "dns_singbox_normal.json: 国内本地规则含 geosite-google-cn")
     missing_sb = [d for d in direct_domains_sb
                   if d not in domestic_rule.get("domain_suffix", [])]
     if missing_sb:
@@ -671,8 +747,9 @@ def verify(name: str, rules: list[dict], direct: list[str], proxy: list[str],
         expected = [
             "广告拦截", "阻断UDP443禁QUIC", "局域网域名直连",
             "手动直连", "手动代理", "中国公共DNS直连",
-            "国内域名直连", ".cn域名直连", "Apple/Google中国节点直连",
-            "境外域名代理", "局域网IP直连", "中国公共DNS IP直连",
+            "Google全部代理", "国内域名直连", ".cn域名直连",
+            "Apple中国节点直连", "境外域名代理", "局域网IP直连",
+            "中国公共DNS IP直连",
             "国内IP直连（IPOnDemand：走到 IP 规则时才解析）",
             "其余全部代理",
         ]

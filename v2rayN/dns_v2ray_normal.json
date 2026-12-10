@@ -31,6 +31,18 @@
     {
       "address": "https://1.1.1.1/dns-query",
       "domains": [
+        "geosite:google"
+      ]
+    },
+    {
+      "address": "https://dns.google/dns-query",
+      "domains": [
+        "geosite:google"
+      ]
+    },
+    {
+      "address": "https://1.1.1.1/dns-query",
+      "domains": [
         "geosite:geolocation-!cn"
       ],
       "expectIPs": [
@@ -52,7 +64,6 @@
         "geosite:cn",
         "geosite:tld-cn",
         "geosite:apple-cn",
-        "geosite:google-cn",
         "domain:taobao.com",
         "domain:linuxdo.org",
         "domain:miuirom.org",
@@ -78,7 +89,6 @@
         "geosite:cn",
         "geosite:tld-cn",
         "geosite:apple-cn",
-        "geosite:google-cn",
         "domain:taobao.com",
         "domain:linuxdo.org",
         "domain:miuirom.org",

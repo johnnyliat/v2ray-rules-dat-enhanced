@@ -68,6 +68,14 @@
     ]
   },
   {
+    "outboundTag": "proxy",
+    "enabled": true,
+    "remarks": "Google全部代理",
+    "domain": [
+      "geosite:google"
+    ]
+  },
+  {
     "outboundTag": "direct",
     "enabled": true,
     "remarks": "国内域名直连",
@@ -86,10 +94,9 @@
   {
     "outboundTag": "direct",
     "enabled": true,
-    "remarks": "Apple/Google中国节点直连",
+    "remarks": "Apple中国节点直连",
     "domain": [
-      "geosite:apple-cn",
-      "geosite:google-cn"
+      "geosite:apple-cn"
     ]
   },
   {
@@ -97,7 +104,6 @@
     "enabled": true,
     "remarks": "境外域名代理",
     "domain": [
-      "geosite:google",
       "geosite:geolocation-!cn"
     ]
   },

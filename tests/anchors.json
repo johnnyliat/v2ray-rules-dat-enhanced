@@ -67,8 +67,13 @@
     },
     {
       "domain": "265.com",
-      "expect": "direct",
-      "note": "google-cn 里的真实域名：dat 里 google-cn 分类的 Full 型条目（已核实），不在 category-ads-all 里；它同时也被 geosite:cn 覆盖，直连判定一致。注意 adservice.google.com 虽在 google-cn 里、但同时在广告分类里，会先被广告拦截走 block，不能当直连锚点"
+      "expect": "proxy",
+      "note": "google-cn 里的真实域名：dat 里 google-cn 分类的 Full 型条目（已核实），不在 category-ads-all 里；它同时也被 geosite:cn 覆盖。2026-12-11 改动：Google 全部走代理，Google 代理规则提前到 geosite:cn 之前，所以 265.com 应走代理，不再是直连"
+    },
+    {
+      "domain": "fonts.gstatic.com",
+      "expect": "proxy",
+      "note": "2026-12-10 li 的 Gemini 图标字体加载失败的域名：dat 里 google-cn 分类的 Full 型条目（已核实），同时也是 geosite:cn 的 Full 条目（112 条 google-cn 里 109 条同时在 cn 里），旧规则下命中 geosite:cn 走直连、直连 Google 不稳定导致字体加载失败；改动后 Google 代理规则排在 geosite:cn 之前，应走代理"
     },
     {
       "domain": "baidu.com",
@@ -78,7 +83,7 @@
     {
       "domain": "google.com",
       "expect": "proxy",
-      "note": "geolocation-!cn 里的真实域名：dat 里 geolocation-!cn 分类的 Domain 型条目（已核实）"
+      "note": "geosite:google 里的真实域名：dat 里 google 分类的 Domain 型条目（已核实）；2026-12-11 改动后 Google 代理规则排在 geosite:cn 之前，google.com 应走 Google 代理规则（也在 geolocation-!cn 里，但 Google 规则先命中）"
     },
     {
       "domain": "quantserve.com",
@@ -106,7 +111,7 @@
     {
       "domain": "abercrombie.com",
       "expect": "proxy",
-      "note": "境外品牌国内接入点域名，期望代理的原因：未被任何直连分类（geosite:cn / tld-cn / apple-cn / google-cn）收录，解析 IP 为境外（151.101.129.91，美国 Fastly，2026-12-09 经 ipinfo 核实）；@cn 证据不得把它翻为直连"
+      "note": "境外品牌国内接入点域名，期望代理的原因：未被任何直连分类（geosite:cn / tld-cn / apple-cn）收录，解析 IP 为境外（151.101.129.91，美国 Fastly，2026-12-09 经 ipinfo 核实）；@cn 证据不得把它翻为直连"
     },
     {
       "domain": "bittorrent",

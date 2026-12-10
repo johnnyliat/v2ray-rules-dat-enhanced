@@ -61,9 +61,9 @@
 | 手动规则 | `custom-direct.txt` / `custom-proxy.txt` / `custom-block.txt`（li 的决定）→ 路由 JSON 里的 `domain:` 条目，排在最前面 | 手动规则之间不得重叠（构建失败）；`@cn` 不得翻代理为直连；adobe 不得进直连 |
 | 补集（O5，原型，未接入主线） | 交叉验证报告里的缺口，采纳的域名进 `custom-direct.txt` 走手动规则；不编译进 dat、不改任何已有分类 | 缺口只报告、不自动采纳，是否采纳由 li 逐条定；境外品牌、半墙服务不采纳 |
 
-顺序（白名单，首条命中即执行；域名在前、IP 在后）：广告拦截 → 阻断 UDP 443 → 局域网域名直连 → 手动直连 → 手动代理 → 中国公共 DNS 域名直连 → 国内域名直连（`geosite:cn`）→ `.cn` 直连 → Apple/Google 中国节点直连 → 境外域名代理 → 局域网 IP 直连 → 中国公共 DNS IP 直连 → 国内 IP 直连（IPOnDemand，走到 IP 规则时才解析）→ 其余全部代理。顺序冻结，构建时校验。
+顺序（白名单，首条命中即执行；域名在前、IP 在后）：广告拦截 → 阻断 UDP 443 → 局域网域名直连 → 手动直连 → 手动代理 → 中国公共 DNS 域名直连 → Google 全部代理（`geosite:google`，必须排在 `geosite:cn` 之前——`geosite:cn` 里本身就有 Google 域名，112 条 google-cn 里 109 条同时也是 cn 的 Full 条目，放 cn 后面会被截胡走直连；2026-12-11 改动）→ 国内域名直连（`geosite:cn`）→ `.cn` 直连 → Apple 中国节点直连（`geosite:apple-cn`；google-cn 已拿掉，Google 全部走代理）→ 境外域名代理（`geolocation-!cn`）→ 局域网 IP 直连 → 中国公共 DNS IP 直连 → 国内 IP 直连（IPOnDemand，走到 IP 规则时才解析）→ 其余全部代理。顺序冻结，构建时校验。
 
-黑名单（仅代理被墙）顺序：bittorrent 直连 → 广告拦截 → `api.ip.sb` 代理 → Google cn 代理 → 阻断 UDP 443 → 局域网 IP 直连 → 局域网域名直连 → 境外公共 DNS IP 代理 → 境外公共 DNS 域名代理 → geoip:* IP 代理（facebook、fastly、google、netflix、telegram、twitter）→ 被墙域名代理（gfw、greatfire）→ 其余全部直连。按官方样本原文抄；注意将来若把 apple-cn/google-cn 的直连主张加进黑名单，必须排在 `geoip:google` 代理之前。
+黑名单（仅代理被墙）顺序：bittorrent 直连 → 广告拦截 → `api.ip.sb` 代理 → Google cn 代理 → 阻断 UDP 443 → 局域网 IP 直连 → 局域网域名直连 → 境外公共 DNS IP 代理 → 境外公共 DNS 域名代理 → geoip:* IP 代理（facebook、fastly、google、netflix、telegram、twitter）→ 被墙域名代理（gfw、greatfire）→ 其余全部直连。按官方样本原文抄；注意 Google 全走代理，google-cn 不再是直连分类，将来若把 apple-cn 的直连主张加进黑名单，必须排在 `geoip:google` 代理之前。
 
 ### 3.3 生成：每一步一个产物
 
@@ -114,7 +114,7 @@
 
 ## 5. 三道关的分工：锚点、实质守卫、独立验证器
 
-- **O2 锚点断言（行为关）**：`tests/anchors.json`，每条是（域名、期望出口、备注），至少包括手动直连 6 条、手动代理 6 条、apple-cn/google-cn、`geosite:cn` 内域名、`geolocation-!cn` 内域名、未收录国内 IP 域名（固定解析 IP 的合成域名）、广告域名、35 个 DNS IP 中抽 2 个、境外品牌国内接入点域名（期望代理，防 `@cn` 翻案）、bittorrent 协议直连（黑名单）、google 硬编码 IP 走代理（黑名单）。CI 用生成路由 + 最小 Xray 配置跑真实流量，按 access log 逐条断言；一条不符就失败、不发布。
+- **O2 锚点断言（行为关）**：`tests/anchors.json`，每条是（域名、期望出口、备注），至少包括手动直连 6 条、手动代理 6 条、apple-cn（直连）、google-cn 转代理（`fonts.gstatic.com`、`265.com` 应走代理）、`geosite:cn` 内域名、`geolocation-!cn` 内域名、未收录国内 IP 域名（固定解析 IP 的合成域名）、广告域名、35 个 DNS IP 中抽 2 个、境外品牌国内接入点域名（期望代理，防 `@cn` 翻案）、bittorrent 协议直连（黑名单）、google 硬编码 IP 走代理（黑名单）。CI 用生成路由 + 最小 Xray 配置跑真实流量，按 access log 逐条断言；一条不符就失败、不发布。
 - **O3 实质守卫（数据关）**：manifest 加动态收集的使用分类各自的条目数（v3 为 21 个：13 geosite + 8 geoip；从 dat 解析，不是 SRS 文件数）；构建时和上一版 manifest 逐项比对。任一分类缩水时逐条算丢失的域名/CIDR，被新版其他分类承接的不算丢失，只有真正无人承接的超过 10 条才失败，失败时打印无人承接的清单；缩水但全部被承接的只警告、不失败；扩张只打印提示、不拦。上一版 dat 缺失时退回数量规则（缩水超 20% 即失败）。阈值与上限写进 build.yml 顶部常量 `CATEGORY_SHRINK_THRESHOLD=20` 与脚本常量 `MAX_UNCOVERED_LOST=10`。
 - **O4 独立验证器（成品关）**：`scripts/verify_release.py`，只读线上已发布产物（最新 Release 的 dat、release 分支的 SRS、Raw 的路由 JSON），不引用构建代码，自己解析 dat、自己裁决：路由 JSON 引用的每个 `geosite:`/`geoip:` 分类在 dat 里存在；每个 SRS 魔数正确且数量与 dat 分类数一致；template 版本与路由文件一致；manifest 哈希与实际文件一致；锚点抽查（O2 的子集，读线上文件跑）。health.yml 每周一跑它，失败就报警。
 - 三道关不重不漏：锚点验“分流行为对不对”，实质守卫验“上游数据有没有悄悄缩水”，独立验证器验“线上成品本身对不对”。构建时的产出 dat 解包断言（A3）是实质守卫在构建内的延伸，不另立第四道关。

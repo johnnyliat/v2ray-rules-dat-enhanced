@@ -44,10 +44,15 @@
     },
     {
       "rule_set": [
+        "geosite-google"
+      ],
+      "server": "remote"
+    },
+    {
+      "rule_set": [
         "geosite-cn",
         "geosite-tld-cn",
         "geosite-apple-cn",
-        "geosite-google-cn",
         "geosite-ifast"
       ],
       "domain_suffix": [
