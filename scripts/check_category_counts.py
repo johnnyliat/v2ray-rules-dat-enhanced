@@ -4,10 +4,14 @@
 查实质、不只查数量：manifest 记的是从 dat 里解析出来的各分类
 条目数，构建时和上一版 manifest 逐项比对；任一分类缩水时，
 逐条算丢失的域名/CIDR，丢掉的条目里被新版其他分类承接的不算
-丢失，只有真正无人承接的超过上限（默认 10 条）才失败，失败时
-打印无人承接的清单；缩水但全部被承接的只警告、不失败；扩张
-只打印提示、不拦。上一版 dat 缺失时无法做覆盖核对，退回旧的
-数量规则（缩水超阈值即失败，fail-closed），并注明原因。
+丢失，只有真正无人承接的超过上限才失败，失败时打印无人承接
+的清单；缩水但全部被承接的只警告、不失败；扩张只打印提示、
+不拦。无人承接的判定是双条件的：既要超过绝对上限（默认 10 条），
+也要超过旧版条目数的相对比例（默认 0.1%）——大分类（如 cn
+十万条）的常规上游清理（几十条、占比极小）只警告、不失败，
+小分类丢几条占比就大，仍会被绝对上限拦住。上一版 dat 缺失时
+无法做覆盖核对，退回旧的数量规则（缩水超阈值即失败，
+fail-closed），并注明原因。
 
 geosite 解析复用 crosscheck_upstream.parse_geosite 与 Cover；
 geoip 是这里自己写的最小解析（GeoIPList 里每个条目计 CIDR 条数）。
@@ -41,6 +45,7 @@ from crosscheck_upstream import Cover, iter_fields, parse_geosite  # noqa: E402
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_THRESHOLD = 20.0
 MAX_UNCOVERED_LOST = 10
+MAX_UNCOVERED_RATIO = 0.001
 MAX_UNCOVERED_PRINT = 100
 
 
@@ -145,6 +150,8 @@ def uncovered_geoip_lost(lost: set[tuple[bytes, int]],
 
     新版 CIDR 展开成 ipaddress 网络（含 IPv4 与 IPv6），丢失的
     CIDR 被任一新网络包含（supernet_of，含相等）即算承接。
+    只和同版本的网络比：IPv4 与 IPv6 混用 supernet_of 会抛
+    TypeError，须先按 version 过滤。
     """
     new_nets = []
     for cidrs in new_cats.values():
@@ -154,7 +161,8 @@ def uncovered_geoip_lost(lost: set[tuple[bytes, int]],
     uncovered: list[str] = []
     for ip, prefix in sorted(lost):
         net = ipaddress.ip_network((ip, prefix), strict=False)
-        if not any(n.supernet_of(net) for n in new_nets):
+        if not any(n.supernet_of(net) for n in new_nets
+                   if n.version == net.version):
             uncovered.append(str(net))
     return uncovered
 
@@ -163,7 +171,8 @@ def compare(prev_manifest: Path, current_counts: dict,
             prev_geosite_dat: Path | None, geosite_dat: Path | None,
             threshold: float, prev_geoip_dat: Path | None = None,
             geoip_dat: Path | None = None,
-            max_uncovered: int = MAX_UNCOVERED_LOST) -> int:
+            max_uncovered: int = MAX_UNCOVERED_LOST,
+            max_uncovered_ratio: float = MAX_UNCOVERED_RATIO) -> int:
     """按覆盖核对 + 数量阈值比对上一版。返回 0（通过/仅警告）或 1（失败）。"""
     if not prev_manifest.is_file():
         print(f"警告: 上一版 manifest 缺失（{prev_manifest}），"
@@ -186,10 +195,42 @@ def compare(prev_manifest: Path, current_counts: dict,
         old_geoip = parse_geoip(prev_geoip_dat)
         new_geoip = parse_geoip(geoip_dat)
     failures: list[str] = []
+    # 新版 dat 的分类缓存（懒加载）：用于区分“上游真丢分类”与
+    # “路由主动移除”。只有在某分类本版 counts 缺失时才解析。
+    new_dat_cache: dict[str, dict | None] = {}
+
+    def new_dat_count(kind: str, name: str) -> int | None:
+        """新版 dat 里该分类的条目数；dat 不可用或无此分类时返回 None。"""
+        if kind not in new_dat_cache:
+            dat_path = geosite_dat if kind == "geosite" else geoip_dat
+            parsed = None
+            if dat_path is not None and dat_path.is_file():
+                try:
+                    parsed = (parse_geosite(dat_path) if kind == "geosite"
+                              else parse_geoip(dat_path))
+                except Exception:
+                    parsed = None
+            new_dat_cache[kind] = parsed
+        parsed = new_dat_cache[kind]
+        if parsed is None or name not in parsed:
+            return None
+        return len(parsed[name])
+
     for kind in ("geosite", "geoip"):
         for name, old in sorted(prev_counts.get(kind, {}).items()):
             new = current_counts.get(kind, {}).get(name)
             if new is None:
+                # 本版 counts 里没有：先区分是“上游 dat 真丢了”还是
+                # “路由主动移除了”。新版 dat 里还有且条目数 > 0 时，
+                # 是路由主动移除（例如 google-cn 从直连规则拿掉），
+                # 只提示、不阻塞；只有新版 dat 里真的没它（或 0 条）
+                # 才算分类消失。dat 不可用时 fail-closed，走原失败分支。
+                new_count = new_dat_count(kind, name)
+                if new_count is not None and new_count > 0:
+                    print(f"提示: {kind}:{name} 已从路由移除"
+                          f"（上一版 {old} 条，新版 dat 里仍有 {new_count} 条），"
+                          "主动移除，不阻塞")
+                    continue
                 failures.append(
                     f"{kind}:{name}: 分类消失（上一版 {old} 条，本版无此分类）")
                 print(f"失败: {kind}:{name} 分类消失，上一版 {old} 条")
@@ -211,14 +252,26 @@ def compare(prev_manifest: Path, current_counts: dict,
                             - new_domains.get(name, set()))
                     new_cats = parse_geosite(geosite_dat)
                     uncovered = uncovered_geosite_lost(lost, new_cats)
+                    old_base = len(old_domains.get(name, set()))
                 else:
                     lost = (set(old_geoip.get(name, []))
                             - set(new_geoip.get(name, [])))
                     uncovered = uncovered_geoip_lost(lost, new_geoip)
-                if len(uncovered) > max_uncovered:
+                    old_base = len(old_geoip.get(name, []))
+                # 实质判定须同时满足两个条件才失败：无人承接数超过
+                # 绝对上限，且占旧版的比例超过相对上限。大分类的
+                # 常规上游清理（如 cn 十万条里清掉几十条垃圾域名，
+                # 占比 0.06%）只警告、不失败；小分类丢几条占比就大，
+                # 仍会被拦住。绝对上限与相对比例缺一不可。
+                uncovered_ratio = (len(uncovered) / old_base
+                                   if old_base else 0.0)
+                if (len(uncovered) > max_uncovered
+                        and uncovered_ratio > max_uncovered_ratio):
                     msg = (f"{kind}:{name}: 缩水 {shrink:.1f}%（{old} → {new} 条），"
                            f"丢失 {len(lost)} 条，其中无人承接 {len(uncovered)} 条，"
-                           f"超过上限 {max_uncovered} 条")
+                           f"超过上限 {max_uncovered} 条"
+                           f"（占旧版 {uncovered_ratio:.2%}，超过相对上限 "
+                           f"{max_uncovered_ratio:.2%}）")
                     print(f"失败: {msg}")
                     shown = uncovered[:MAX_UNCOVERED_PRINT]
                     print("  无人承接的清单"
@@ -228,7 +281,7 @@ def compare(prev_manifest: Path, current_counts: dict,
                 else:
                     print(f"警告: {kind}:{name} 缩水 {shrink:.1f}%（{old} → {new} 条），"
                           f"丢失 {len(lost)} 条，其中无人承接 {len(uncovered)} 条"
-                          f"（≤ 上限 {max_uncovered} 条），全部被新版其他分类承接，"
+                          f"（占旧版 {uncovered_ratio:.2%}，在容忍量内），"
                           "只警告、不失败")
             else:
                 # 上一版 dat 缺失，无法做覆盖核对：退回旧的数量规则。
@@ -273,6 +326,10 @@ def main() -> int:
     parser.add_argument("--max-uncovered", type=int,
                         default=MAX_UNCOVERED_LOST,
                         help=f"无人承接丢失上限条数（默认 {MAX_UNCOVERED_LOST}）")
+    parser.add_argument("--max-uncovered-ratio", type=float,
+                        default=MAX_UNCOVERED_RATIO,
+                        help=f"无人承接丢失占旧版比例上限（默认 {MAX_UNCOVERED_RATIO}；"
+                             "须与 --max-uncovered 同时超过才失败）")
     args = parser.parse_args()
 
     repo = Path(args.repo).resolve()
@@ -288,7 +345,8 @@ def main() -> int:
                            geosite_dat, args.threshold,
                            Path(args.prev_geoip_dat)
                            if args.prev_geoip_dat else None,
-                           geoip_dat, args.max_uncovered)
+                           geoip_dat, args.max_uncovered,
+                           args.max_uncovered_ratio)
         counts = count_categories(repo, geoip_dat, geosite_dat)
         if args.write_counts:
             out = Path(args.write_counts)
