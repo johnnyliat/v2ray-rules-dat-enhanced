@@ -1,0 +1,50 @@
+{
+  "built_at_utc": "2026-12-10T23:57:22Z",
+  "source_hash": {
+    "geoip_dat": "ac3e7bb90566c300e97c7f24028636391726958ee0d566410d7db27310517f68",
+    "geosite_dat": "47af8437698219b249a615e2397a812b7845200a163a24ed866abd6fc264b155"
+  },
+  "geoip_sha256": "ac3e7bb90566c300e97c7f24028636391726958ee0d566410d7db27310517f68",
+  "geosite_sha256": "47af8437698219b249a615e2397a812b7845200a163a24ed866abd6fc264b155",
+  "build_hash": "39c4327f364c8ad9934785c5a37cac16cb21f5403f74f90357a907c48386ad4d",
+  "repo_commit": "848af465a37c300df6ec4410f8ea1fb40e0fff83",
+  "upstream_tag": "202612102204",
+  "geodat2srs_ref": "368e4b324bb4b8c90da93d1b8429bd0af337dfda",
+  "xray_version": "26.11.9",
+  "singbox_version": "1.14.8",
+  "srs_geoip_count": 260,
+  "srs_geosite_count": 2033,
+  "srs_total_count": 2293,
+  "crosscheck_gaps": 134,
+  "source_versions": {
+    "v2fly-geolocation-cn": "122f4f998d57de97a6610975e2ee5195184df19b",
+    "felixonmars-accelerated-domains": "48c267725ddaa6e840f4eef653cf2b84f320b3d4",
+    "acl4ssr-chinadomain": "9b129320b0adcafac15ac844e8991aebdeb0b54a"
+  },
+  "category_counts": {
+    "geoip": {
+      "cn": 5424,
+      "facebook": 123,
+      "fastly": 95,
+      "google": 6681,
+      "netflix": 122,
+      "private": 28,
+      "telegram": 12,
+      "twitter": 20
+    },
+    "geosite": {
+      "apple-cn": 165,
+      "binance": 45,
+      "category-ads-all": 212101,
+      "cn": 108740,
+      "geolocation-!cn": 27454,
+      "gfw": 4468,
+      "google": 1081,
+      "greatfire": 12,
+      "ifast": 14,
+      "meta": 557,
+      "private": 133,
+      "tld-cn": 48
+    }
+  }
+}
