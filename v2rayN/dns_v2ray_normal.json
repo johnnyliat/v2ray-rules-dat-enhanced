@@ -31,13 +31,15 @@
     {
       "address": "https://1.1.1.1/dns-query",
       "domains": [
-        "geosite:google"
+        "geosite:google",
+        "geosite:category-ai-!cn"
       ]
     },
     {
       "address": "https://dns.google/dns-query",
       "domains": [
-        "geosite:google"
+        "geosite:google",
+        "geosite:category-ai-!cn"
       ]
     },
     {

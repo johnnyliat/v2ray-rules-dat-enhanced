@@ -24,6 +24,13 @@ bittorrent 锚点（kind=bittorrent）：
   log 只写出站 tag、写不出命中了哪条规则，所以活探针永远只能
   佐证、不能替代静态断言。
 
+udp443 锚点（kind=udp443）：
+  经 SOCKS5 UDP ASSOCIATE 向目标域名 443 端口发一个 UDP 包，
+  从 access log 断言 udp:域名:443 的出站 tag。断言只看日志、
+  不等回包：block 出站会丢包、无回包，direct 的回包也不可靠
+  （对方未必回），等回包只会把判定拖进超时。载荷不要求是合法
+  QUIC——路由判定在发包时就完成并写进日志。
+
 用法：
   python3 scripts/check_anchors.py --xray ./tools/xray \
     --asset-dir ./publish --routing whitelist \
@@ -47,7 +54,8 @@ ROOT = Path(__file__).resolve().parent.parent
 
 ROUTING_FILES = ("whitelist.json", "global.json", "blacklist.json")
 
-LOG_RE = re.compile(r"accepted (?:tcp|udp):(\S+?):(\d+) \[(direct|proxy|block)\]")
+LOG_RE = re.compile(
+    r"accepted (tcp|udp):(\S+?):(\d+) \[(direct|proxy|block)\]")
 
 
 def fail(msg: str) -> None:
@@ -161,7 +169,40 @@ def find_outbound(lines: list[str], host: str) -> str | None:
     found = None
     for line in lines:
         m = LOG_RE.search(line)
-        if m and m.group(1).lower() == host.lower():
+        if m and m.group(2).lower() == host.lower():
+            found = m.group(4)
+    return found
+
+
+def find_outbound_udp(lines: list[str], host: str,
+                      port: int) -> str | None:
+    """在新增日志行里找该目标域名 UDP+端口的出站 tag；取最后一行。
+
+    udp443 锚点专用：同一域名可能有 TCP 记录（域名锚点），
+    必须按协议+端口过滤，避免串到别的探针的日志行。
+    """
+    found = None
+    for line in lines:
+        m = LOG_RE.search(line)
+        if (m and m.group(1) == "udp"
+                and m.group(2).lower() == host.lower()
+                and int(m.group(3)) == port):
+            found = m.group(4)
+    return found
+
+
+def find_outbound_port(lines: list[str], host: str,
+                       port: int) -> str | None:
+    """在新增日志行里找该目标域名+端口的出站 tag；有多行取最后一行。
+
+    udp443 锚点专用：同一域名可能先有 TCP 记录（如域名锚点），
+    必须按端口过滤，避免串到别的探针的日志行。
+    """
+    found = None
+    for line in lines:
+        m = LOG_RE.search(line)
+        if (m and m.group(1).lower() == host.lower()
+                and int(m.group(2)) == port):
             found = m.group(3)
     return found
 
@@ -194,6 +235,47 @@ def socks5_connect_via_xray(port: int, dest_host: str, dest_port: int,
         s.close()
         raise ValueError(f"SOCKS5 CONNECT 失败，Xray 回复: {resp!r}")
     return s
+
+
+def probe_udp443(port: int, host: str) -> None:
+    """经 SOCKS5 UDP ASSOCIATE 向 host:443 发一个 UDP 包。
+
+    只发包、不等回包：block 出站丢包无回包，direct 回包也不可靠，
+    断言只看 access log 的出站 tag。载荷不要求是合法 QUIC，
+    路由判定在发包时完成。TCP 控制连接在发包期间必须保持打开，
+    关掉它 UDP 关联随之终止。
+    """
+    ctrl = socket.create_connection(("127.0.0.1", port), timeout=10)
+    try:
+        ctrl.sendall(b"\x05\x01\x00")
+        resp = ctrl.recv(2)
+        if len(resp) != 2 or resp[0] != 5 or resp[1] != 0:
+            raise ValueError(f"SOCKS5 握手失败，Xray 回复: {resp!r}")
+        # UDP ASSOCIATE：CMD=3，DST 填 0.0.0.0:0（RFC 1928 允许）。
+        ctrl.sendall(b"\x05\x03\x00\x01\x00\x00\x00\x00\x00\x00")
+        resp = ctrl.recv(10)
+        if len(resp) < 10 or resp[1] != 0 or resp[3] != 1:
+            raise ValueError(f"SOCKS5 UDP ASSOCIATE 失败，Xray 回复: {resp!r}")
+        relay_addr = socket.inet_ntoa(resp[4:8])
+        relay_port = int.from_bytes(resp[8:10], "big")
+        if relay_addr == "0.0.0.0":
+            relay_addr = "127.0.0.1"
+        host_b = host.encode("utf-8")
+        # SOCKS5 UDP 封装：RSV(2) + FRAG(1) + ATYP=域名(1) + 长度(1)
+        # + 域名 + 端口(2) + 载荷。
+        packet = (b"\x00\x00\x00\x03" + bytes([len(host_b)]) + host_b
+                  + (443).to_bytes(2, "big") + b"\x00" * 16)
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as udp:
+            udp.settimeout(5)
+            # connect + send 而不是 sendto：沙箱环境拦截 sendto
+            # （EPERM），connect 后 send 正常；CI 环境两者都可，
+            # connect 写法两边都通。
+            udp.connect((relay_addr, relay_port))
+            udp.send(packet)
+            # 稍等 Xray 完成路由判定并写日志，再关控制连接。
+            time.sleep(0.5)
+    finally:
+        ctrl.close()
 
 
 def probe_bittorrent_live(port: int, log_path: Path,
@@ -329,6 +411,30 @@ def main() -> int:
                     continue
                 offset = (log_path.stat().st_size
                           if log_path.is_file() else 0)
+                if kind == "udp443":
+                    # UDP443 锚点：发一个 UDP 包，只看日志 tag，
+                    # 不等回包（block 丢包、direct 回包不可靠）。
+                    label = f"{domain} UDP443 expect={expect}"
+                    try:
+                        probe_udp443(port, domain)
+                    except (OSError, ValueError) as exc:
+                        failures.append(f"{label}: UDP 探针失败: {exc}")
+                        print(f"[FAIL] {label}: UDP 探针失败: {exc}")
+                        continue
+                    time.sleep(0.5)
+                    lines, _ = read_new_lines(log_path, offset)
+                    tag = find_outbound_udp(lines, domain, 443)
+                    if tag is None:
+                        failures.append(
+                            f"{label}: 日志里没找到 udp:{domain}:443 的记录")
+                        print(f"[FAIL] {label}: "
+                              f"日志里没找到 udp:{domain}:443 的记录")
+                    elif tag != expect:
+                        failures.append(f"{label}: 实际出站 {tag}")
+                        print(f"[FAIL] {label}: 实际出站 {tag}")
+                    else:
+                        print(f"[PASS] {label}: 实际出站 {tag}")
+                    continue
                 rc = probe_domain(port, domain,
                                   use_hostname=(kind != "ip"))
                 time.sleep(0.3)

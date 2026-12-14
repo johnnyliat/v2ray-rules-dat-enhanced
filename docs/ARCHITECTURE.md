@@ -29,7 +29,7 @@
 
 仓库里的一切按官方 v2rayN 的要求来：
 
-- **template.json**：结构是 `routingItems`（每项含 `remarks`、`url`、`domainStrategy`、`finalOutboundTag`）+ 顶层 `version`。`domainStrategy4Singbox` 字段故意不填，原因见 `scripts/build_routing.py` 注释：sing-box 的合法 domain strategy 只有 prefer_ipv4 / prefer_ipv6 / ipv4_only / ipv6_only，Xray 风格的 "AsIs" / "IPOnDemand" 会让 v2rayN 生成的 resolve 规则带非法 strategy、sing-box 启动即 FATAL（2026-12-09 Linux 7.25.6 实测）；留空则 v2rayN 生成裸 resolve 规则，IPOnDemand 预解析照常工作。版本前缀规则：v2rayN 导入路由模板时，同版本前缀已存在就直接跳过，只有高级导入才强制重导；导入后 Url 被清空；再导是追加不是覆盖。所以路由规则一改，版本号必须跟着升，否则客户端收不到改动；`scripts/build_routing.py` 在构建时按生成内容自动判断升版（内容变了数字加一，不变不升，当前 Pro-v5）。
+- **template.json**：结构是 `routingItems`（每项含 `remarks`、`url`、`domainStrategy`、`finalOutboundTag`）+ 顶层 `version`。`domainStrategy4Singbox` 字段故意不填，原因见 `scripts/build_routing.py` 注释：sing-box 的合法 domain strategy 只有 prefer_ipv4 / prefer_ipv6 / ipv4_only / ipv6_only，Xray 风格的 "AsIs" / "IPOnDemand" 会让 v2rayN 生成的 resolve 规则带非法 strategy、sing-box 启动即 FATAL（2026-12-09 Linux 7.25.6 实测）；留空则 v2rayN 生成裸 resolve 规则，IPOnDemand 预解析照常工作。版本前缀规则：v2rayN 导入路由模板时，同版本前缀已存在就直接跳过，只有高级导入才强制重导；导入后 Url 被清空；再导是追加不是覆盖。所以路由规则一改，版本号必须跟着升，否则客户端收不到改动；`scripts/build_routing.py` 在构建时按生成内容自动判断升版（内容变了数字加一，不变不升，当前 Pro-v7）。
 - **路由 JSON**：字段与语义按 v2rayN / Xray 的路由规则来：`outboundTag`、`domain`、`ip`、`port`、`network`；首条命中即执行；域名规则在前、IP 规则在后（域名没判完之前不解析 IP）。
 - **SRS 地址格式**：`rule-set-{0}/{1}.srs`（`{0}` 是 geoip/geosite，`{1}` 是分类词干，如 `geoip-cn`、`geosite-cn`），从 `release` 分支取。
 - **Geo 地址格式**：`releases/latest/download/{0}.dat`（`{0}` 是 geoip/geosite），从最新 Release 取。
@@ -61,13 +61,13 @@
 | 手动规则 | `custom-direct.txt` / `custom-proxy.txt` / `custom-block.txt`（li 的决定）→ 路由 JSON 里的 `domain:` 条目，排在最前面 | 手动规则之间不得重叠（构建失败）；`@cn` 不得翻代理为直连；adobe 不得进直连 |
 | 补集（O5，原型，未接入主线） | 交叉验证报告里的缺口，采纳的域名进 `custom-direct.txt` 走手动规则；不编译进 dat、不改任何已有分类 | 缺口只报告、不自动采纳，是否采纳由 li 逐条定；境外品牌、半墙服务不采纳 |
 
-顺序（白名单，首条命中即执行；域名在前、IP 在后）：广告拦截 → 阻断 UDP 443 → 局域网域名直连 → 手动直连 → 手动代理 → 中国公共 DNS 域名直连 → Google 全部代理（`geosite:google`，必须排在 `geosite:cn` 之前——`geosite:cn` 里本身就有 Google 域名，112 条 google-cn 里 109 条同时也是 cn 的 Full 条目，放 cn 后面会被截胡走直连；2026-12-11 改动）→ 国内域名直连（`geosite:cn`）→ `.cn` 直连 → Apple 中国节点直连（`geosite:apple-cn`；google-cn 已拿掉，Google 全部走代理）→ 境外域名代理（`geolocation-!cn`）→ 局域网 IP 直连 → 中国公共 DNS IP 直连 → 国内 IP 直连（IPOnDemand，走到 IP 规则时才解析）→ 其余全部代理。顺序冻结，构建时校验。
+顺序（白名单 17 条，首条命中即执行；域名在前、IP 在后）：广告拦截 → 局域网域名直连 → 手动直连 → 中国公共 DNS 域名直连 → 境外 UDP443 拦截（只拦要走代理的域名：手动代理、Google、AI、`geolocation-!cn`；国内 QUIC 直连放行，2026-12-14 改动，旧设计为全拒 UDP443）→ 手动代理 → Google 全部代理（`geosite:google`，必须排在 `geosite:cn` 之前——`geosite:cn` 里本身就有 Google 域名，112 条 google-cn 里 109 条同时也是 cn 的 Full 条目，放 cn 后面会被截胡走直连；2026-12-11 改动）→ AI 全部代理（`geosite:category-ai-!cn`，同样排在 `geosite:cn` 之前防出口撕裂；kimi.ai、qwen.ai 等 6 个中国 AI 国际版域名现就在 cn 里，靠这条翻代理，li 已批准；2026-12-14 改动）→ 国内域名直连（`geosite:cn`）→ `.cn` 直连 → Apple 中国节点直连（`geosite:apple-cn`；google-cn 已拿掉，Google 全部走代理）→ 境外域名代理（`geolocation-!cn`）→ 局域网 IP 直连 → 中国公共 DNS IP 直连 → 国内 IP 直连（IPOnDemand，走到 IP 规则时才解析）→ 未知 UDP443 拦截（仍未判定的 UDP443 只剩境外，拦下回落 TCP）→ 其余全部代理。顺序冻结，构建时校验。全局代理（5 条）：广告拦截 → 局域网域名直连 → 局域网 IP 直连 → 阻断 UDP443（局域网 QUIC 已直连放行，其余 QUIC 回落 TCP 走代理；2026-12-14 新增）→ 其余全部代理。
 
-黑名单（仅代理被墙）顺序：bittorrent 直连 → 广告拦截 → `api.ip.sb` 代理 → Google cn 代理 → 阻断 UDP 443 → 局域网 IP 直连 → 局域网域名直连 → 境外公共 DNS IP 代理 → 境外公共 DNS 域名代理 → geoip:* IP 代理（facebook、fastly、google、netflix、telegram、twitter）→ 被墙域名代理（gfw、greatfire）→ 其余全部直连。按官方样本原文抄；注意 Google 全走代理，google-cn 不再是直连分类，将来若把 apple-cn 的直连主张加进黑名单，必须排在 `geoip:google` 代理之前。
+黑名单（仅代理被墙，14 条）顺序：bittorrent 直连 → 广告拦截 → 境外 UDP443 拦截（域名侧，只拦要走代理的域名，国内 QUIC 落兜底直连；2026-12-14 改动，旧设计为全拒）→ `api.ip.sb` 代理 → Google 全部代理 → AI 全部代理（`geosite:category-ai-!cn`，修 ChatGPT 资源域名 oaistatic.com 等不在 gfw 名单直连的缺口；2026-12-14 新增）→ 局域网 IP 直连 → 局域网域名直连 → 境外 IP UDP443 拦截（境外公共 DNS IP 与六个 geoip 代理分类）→ 境外公共 DNS IP 代理 → 境外公共 DNS 域名代理 → geoip:* IP 代理（facebook、fastly、google、netflix、telegram、twitter）→ 被墙域名代理（gfw、greatfire）→ 其余全部直连。以官方样本为骨架；注意 Google 全走代理，google-cn 不再是直连分类，将来若把 apple-cn 的直连主张加进黑名单，必须排在 `geoip:google` 代理之前。
 
 ### 3.3 生成：每一步一个产物
 
-- `scripts/build_routing.py`：从 custom 文件生成 `v2rayN/whitelist.json`、`global.json`、`blacklist.json`、`template.json`（版本号按内容自动升版，当前 Pro-v5），确定性生成，校验通过才写出。
+- `scripts/build_routing.py`：从 custom 文件生成 `v2rayN/whitelist.json`、`global.json`、`blacklist.json`、`template.json`（版本号按内容自动升版，当前 Pro-v7），确定性生成，校验通过才写出。
 - geodat2srs：上游 dat → sing-box `.srs`（`rule-set-geoip/`、`rule-set-geosite/`）。
 - 补集合并（O5，见第 4 节）是原型、未接入主线：主线不做合并，采纳的缺口只进 `custom-direct.txt`。`geoip.dat` 不动（补集只有域名）。
 - `scripts/build_hash.py`：路由 + DNS 内容 + 脚本与测试内容 + 工具版本 → `build_hash`。
@@ -114,7 +114,7 @@
 
 ## 5. 三道关的分工：锚点、实质守卫、独立验证器
 
-- **O2 锚点断言（行为关）**：`tests/anchors.json`，每条是（域名、期望出口、备注），至少包括手动直连 6 条、手动代理 6 条、apple-cn（直连）、google-cn 转代理（`fonts.gstatic.com`、`265.com` 应走代理）、`geosite:cn` 内域名、`geolocation-!cn` 内域名、未收录国内 IP 域名（固定解析 IP 的合成域名）、广告域名、35 个 DNS IP 中抽 2 个、境外品牌国内接入点域名（期望代理，防 `@cn` 翻案）、bittorrent 协议直连（黑名单）、google 硬编码 IP 走代理（黑名单）。CI 用生成路由 + 最小 Xray 配置跑真实流量，按 access log 逐条断言；一条不符就失败、不发布。
+- **O2 锚点断言（行为关）**：`tests/anchors.json`，每条是（域名、期望出口、备注），至少包括手动直连 6 条、手动代理 6 条、apple-cn（直连）、google-cn 转代理（`fonts.gstatic.com`、`265.com` 应走代理）、AI 全部代理（`chatgpt.com`、`claude.ai`、`grok.com`、`kimi.ai` 应走代理，`deepseek.com` 应直连）、UDP443 选择性拦截（国内 `goofish.com` UDP443 直连、境外 `chatgpt.com`/`google.com` UDP443 拦截，三套预设各有探针）、`geosite:cn` 内域名、`geolocation-!cn` 内域名、未收录国内 IP 域名（固定解析 IP 的合成域名）、广告域名、35 个 DNS IP 中抽 2 个、境外品牌国内接入点域名（期望代理，防 `@cn` 翻案）、bittorrent 协议直连（黑名单）、google 硬编码 IP 走代理（黑名单）、AI 资源域名走代理（`oaistatic.com`，黑名单）。CI 用生成路由 + 最小 Xray 配置跑真实流量，按 access log 逐条断言；一条不符就失败、不发布。
 - **O3 实质守卫（数据关）**：manifest 加动态收集的使用分类各自的条目数（现为 20 个：12 geosite + 8 geoip；从 dat 解析，不是 SRS 文件数）；构建时和上一版 manifest 逐项比对。任一分类缩水时逐条算丢失的域名/CIDR，被新版其他分类承接的不算丢失，只有真正无人承接的**同时**超过绝对上限 10 条**和**相对上限 0.1%（占旧版）才失败，失败时打印无人承接的清单；大分类的常规上游清理（几十条、占比极小）只警告、不失败；缩水但全部被承接的只警告、不失败；扩张只打印提示、不拦。上一版有、本版 counts 里没有的分类，先查新版 dat 里还有没有：还在（> 0 条）说明是路由主动移除，只提示、不阻塞；新版 dat 里真没了才判“分类消失”失败。上一版 dat 缺失时退回数量规则（缩水超 20% 即失败）。阈值与上限写进 build.yml 顶部常量 `CATEGORY_SHRINK_THRESHOLD=20` 与脚本常量 `MAX_UNCOVERED_LOST=10`、`MAX_UNCOVERED_RATIO=0.001`。
 - **O4 独立验证器（成品关）**：`scripts/verify_release.py`，只读线上已发布产物（最新 Release 的 dat、release 分支的 SRS、Raw 的路由 JSON），不引用构建代码，自己解析 dat、自己裁决：路由 JSON 引用的每个 `geosite:`/`geoip:` 分类在 dat 里存在；每个 SRS 魔数正确且数量与 dat 分类数一致；template 版本与路由文件一致；manifest 哈希与实际文件一致；锚点抽查（O2 的子集，读线上文件跑）。health.yml 每周一跑它，失败就报警。
 - 三道关不重不漏：锚点验“分流行为对不对”，实质守卫验“上游数据有没有悄悄缩水”，独立验证器验“线上成品本身对不对”。构建时的产出 dat 解包断言（A3）是实质守卫在构建内的延伸，不另立第四道关。
@@ -125,7 +125,7 @@
 
 - [x] 每一处设计都能说出它对应的 v2rayN 官方机制（写在上面第 1 节里），说不出的改掉。
 - [x] 没有从小火箭抄来的具体做法：没有文本规则表、没有 `.conf`、没有 `.list` 拼 dat、没有小火箭 DNS 行。
-- [x] 路由改动都对应模板版本自动升版（构建时按内容判断，当前 Pro-v5）。
+- [x] 路由改动都对应模板版本自动升版（构建时按内容判断，当前 Pro-v7）。
 - [x] Actions 全部 pin 到 commit SHA（见各 workflow 文件顶部注释），以后升级 Action 要手动换 SHA。
 - [x] DNS 文件里的每一行都能对应到 v2rayN / Xray / sing-box 官方文档的字段，没有小火箭 DNS 设计的影子。
 - [x] 内核版本升级先确认 v2rayN 当前版本支持；CI 校验版本与 li 客户端自带版本的区别写清楚。

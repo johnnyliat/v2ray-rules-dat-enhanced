@@ -150,6 +150,76 @@
       "expect": "proxy",
       "routing": "blacklist",
       "note": "黑名单 Google 域名锚点：google.com 在 geosite:google 里（domain-list-community data/google 第 109 行，2026-12-10 核实），黑名单应走代理；之前只写 googleapis.cn/gstatic.com 会漏掉 google.com"
+    },
+    {
+      "domain": "chatgpt.com",
+      "expect": "proxy",
+      "note": "AI 全部代理锚点：chatgpt.com 在 geosite:category-ai-!cn 里（2026-12-14 解析 geosite.dat 核实，该分类 238 条）；AI 代理规则排在 geosite:cn 之前，应走代理"
+    },
+    {
+      "domain": "claude.ai",
+      "expect": "proxy",
+      "note": "AI 全部代理锚点：claude.ai 在 geosite:category-ai-!cn 里（2026-12-14 解析 geosite.dat 核实），应走代理"
+    },
+    {
+      "domain": "grok.com",
+      "expect": "proxy",
+      "note": "AI 全部代理锚点：grok.com 在 geosite:category-ai-!cn 里（2026-12-14 解析 geosite.dat 核实），应走代理"
+    },
+    {
+      "domain": "kimi.ai",
+      "expect": "proxy",
+      "note": "AI 翻转证明锚点：kimi.ai 是中国 AI 国际版域名，同时在 geosite:cn（直连名单）与 geosite:category-ai-!cn 里（2026-12-14 解析 geosite.dat 核实，6 个同类域名之一）；AI 代理规则排在 geosite:cn 之前，应翻成代理（li 已批准）"
+    },
+    {
+      "domain": "deepseek.com",
+      "expect": "direct",
+      "note": "国内 AI 不受影响证明锚点：deepseek.com 不在 geosite:category-ai-!cn 里、在 geosite:cn 里（2026-12-14 解析 geosite.dat 核实），应继续直连"
+    },
+    {
+      "domain": "oaistatic.com",
+      "expect": "proxy",
+      "routing": "blacklist",
+      "note": "黑名单 AI 资源缺口修复证明锚点：oaistatic.com 在 geosite:category-ai-!cn 里、但不在 geosite:gfw 里（2026-12-14 解析 geosite.dat 核实）；旧规则下黑名单会直连、ChatGPT 资源加载不出来，加 AI 全部代理后应走代理"
+    },
+    {
+      "domain": "goofish.com",
+      "expect": "direct",
+      "kind": "udp443",
+      "note": "UDP443 选择性拦截锚点：goofish.com（咸鱼）在 geosite:cn 里、不在 geolocation-!cn 里（2026-12-14 解析 geosite.dat 核实）；国内 QUIC 应直连放行，不再被全拒 UDP443 误伤"
+    },
+    {
+      "domain": "chatgpt.com",
+      "expect": "block",
+      "kind": "udp443",
+      "note": "UDP443 选择性拦截锚点：chatgpt.com 在 geosite:category-ai-!cn 里，境外 UDP443 拦截应拦下、逼 QUIC 回落 TCP 走代理（代理不走 UDP443）"
+    },
+    {
+      "domain": "google.com",
+      "expect": "block",
+      "kind": "udp443",
+      "note": "UDP443 选择性拦截锚点：google.com 在 geosite:google 里，境外 UDP443 拦截应拦下、逼 QUIC 回落 TCP 走代理"
+    },
+    {
+      "domain": "goofish.com",
+      "expect": "direct",
+      "kind": "udp443",
+      "routing": "blacklist",
+      "note": "黑名单 UDP443 选择性拦截锚点：goofish.com 不在境外拦截域名名单里，黑名单国内 QUIC 应落到兜底直连放行"
+    },
+    {
+      "domain": "chatgpt.com",
+      "expect": "block",
+      "kind": "udp443",
+      "routing": "blacklist",
+      "note": "黑名单 UDP443 选择性拦截锚点：chatgpt.com 在 geosite:category-ai-!cn 里，黑名单境外 UDP443 拦截应拦下"
+    },
+    {
+      "domain": "google.com",
+      "expect": "block",
+      "kind": "udp443",
+      "routing": "global",
+      "note": "全局代理 UDP443 锚点：全局代理已加阻断 UDP443，QUIC 应被拦下回落 TCP 走代理（局域网 QUIC 仍直连放行）"
     }
   ]
 }

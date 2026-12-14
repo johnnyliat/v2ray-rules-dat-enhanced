@@ -8,13 +8,6 @@
     ]
   },
   {
-    "outboundTag": "block",
-    "enabled": true,
-    "remarks": "阻断UDP443禁QUIC",
-    "port": "443",
-    "network": "udp"
-  },
-  {
     "outboundTag": "direct",
     "enabled": true,
     "remarks": "局域网域名直连",
@@ -43,6 +36,36 @@
     ]
   },
   {
+    "outboundTag": "direct",
+    "enabled": true,
+    "remarks": "中国公共DNS直连",
+    "domain": [
+      "domain:alidns.com",
+      "domain:doh.pub",
+      "domain:dot.pub",
+      "domain:360.cn",
+      "domain:onedns.net"
+    ]
+  },
+  {
+    "outboundTag": "block",
+    "enabled": true,
+    "remarks": "境外UDP443拦截",
+    "port": "443",
+    "network": "udp",
+    "domain": [
+      "domain:skk.moe",
+      "domain:ip.cn",
+      "geosite:meta",
+      "geosite:binance",
+      "domain:chatnode.nf.video",
+      "domain:nn.ci",
+      "geosite:google",
+      "geosite:category-ai-!cn",
+      "geosite:geolocation-!cn"
+    ]
+  },
+  {
     "outboundTag": "proxy",
     "enabled": true,
     "remarks": "手动代理",
@@ -56,23 +79,19 @@
     ]
   },
   {
-    "outboundTag": "direct",
-    "enabled": true,
-    "remarks": "中国公共DNS直连",
-    "domain": [
-      "domain:alidns.com",
-      "domain:doh.pub",
-      "domain:dot.pub",
-      "domain:360.cn",
-      "domain:onedns.net"
-    ]
-  },
-  {
     "outboundTag": "proxy",
     "enabled": true,
     "remarks": "Google全部代理",
     "domain": [
       "geosite:google"
+    ]
+  },
+  {
+    "outboundTag": "proxy",
+    "enabled": true,
+    "remarks": "AI全部代理",
+    "domain": [
+      "geosite:category-ai-!cn"
     ]
   },
   {
@@ -164,6 +183,13 @@
     "ip": [
       "geoip:cn"
     ]
+  },
+  {
+    "outboundTag": "block",
+    "enabled": true,
+    "remarks": "未知UDP443拦截",
+    "port": "443",
+    "network": "udp"
   },
   {
     "outboundTag": "proxy",

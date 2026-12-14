@@ -24,6 +24,13 @@
     ]
   },
   {
+    "outboundTag": "block",
+    "enabled": true,
+    "remarks": "阻断UDP443禁QUIC",
+    "port": "443",
+    "network": "udp"
+  },
+  {
     "outboundTag": "proxy",
     "enabled": true,
     "remarks": "其余全部代理",
