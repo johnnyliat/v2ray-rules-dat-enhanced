@@ -1,7 +1,7 @@
 # 上游交叉验证报告
 
-生成时间：2026-12-14 15:31 UTC；geosite.dat SHA256：`61fbf109bab87f69b73d0afe40b40776945e51bbab8193e1fd794de344bb38e0`。
-来源版本：v2fly-geolocation-cn=122f4f998d57de97a6610975e2ee5195184df19b felixonmars-accelerated-domains=b44ef0e836079f8064f0ba2e2e23839659795c8a acl4ssr-chinadomain=9b129320b0adcafac15ac844e8991aebdeb0b54a
+生成时间：2026-12-15 20:12 UTC；geosite.dat SHA256：`338ee3a952623c7e8d62e59ee1076bb43f645a124fac749a8e0e66d8687ba196`。
+来源版本：v2fly-geolocation-cn=6ae6cfa36920fc2b5f0e63164157b6abb53e6e98 felixonmars-accelerated-domains=ae239973646a019514822480e7bfb8d8cfd80731 acl4ssr-chinadomain=9b129320b0adcafac15ac844e8991aebdeb0b54a
 三张外部国内域名表对照 Loyalsoldier `geosite:cn` / `tld-cn`：
 在外部表里、但上游没覆盖的叫缺口。**缺口只报告、不自动采纳**，
 是否加进 `custom-direct.txt` 由 li 定。
@@ -10,12 +10,12 @@
 
 | 来源 | 解析域名数 | 缺口数 |
 |---|---:|---:|
-| v2fly-geolocation-cn | 1759 | 22 |
-| felixonmars-accelerated-domains | 107832 | 27 |
+| v2fly-geolocation-cn | 1758 | 22 |
+| felixonmars-accelerated-domains | 107788 | 34 |
 | acl4ssr-chinadomain | 617 | 85 |
 
-三表合计缺口（去重）：**134** 个。
-按出现在几张表里分：0 个在三张表里都有，0 个在两张表里，134 个只在一张表里。
+三表合计缺口（去重）：**141** 个。
+按出现在几张表里分：0 个在三张表里都有，0 个在两张表里，141 个只在一张表里。
 
 ## 来源版本
 
@@ -25,8 +25,8 @@ API 查询与文件下载之间若上游刚好有新提交，记录的 SHA 可�
 
 | 来源 | 文件路径 | 最近提交 |
 |---|---|---|
-| v2fly-geolocation-cn | v2fly/domain-list-community 的 data/geolocation-cn | `122f4f998d57de97a6610975e2ee5195184df19b` |
-| felixonmars-accelerated-domains | felixonmars/dnsmasq-china-list 的 accelerated-domains.china.conf | `b44ef0e836079f8064f0ba2e2e23839659795c8a` |
+| v2fly-geolocation-cn | v2fly/domain-list-community 的 data/geolocation-cn | `6ae6cfa36920fc2b5f0e63164157b6abb53e6e98` |
+| felixonmars-accelerated-domains | felixonmars/dnsmasq-china-list 的 accelerated-domains.china.conf | `ae239973646a019514822480e7bfb8d8cfd80731` |
 | acl4ssr-chinadomain | ACL4SSR/ACL4SSR 的 Clash/ChinaDomain.list | `9b129320b0adcafac15ac844e8991aebdeb0b54a` |
 
 ## 缺口例子（前 50 个，按出现来源数、再按字母排序）
@@ -37,6 +37,7 @@ API 查询与文件下载之间若上游刚好有新提交，记录的 SHA 可�
 | 95081.com | 1 | felixonmars-accelerated-domains |
 | abercrombie.com | 1 | acl4ssr-chinadomain |
 | acfun.tv | 1 | acl4ssr-chinadomain |
+| adzhp.xyz | 1 | felixonmars-accelerated-domains |
 | airasia.com | 1 | felixonmars-accelerated-domains |
 | algocasts.io | 1 | acl4ssr-chinadomain |
 | awstme.top | 1 | v2fly-geolocation-cn |
@@ -52,6 +53,7 @@ API 查询与文件下载之间若上游刚好有新提交，记录的 SHA 可�
 | cn163.net | 1 | acl4ssr-chinadomain |
 | cnbetacdn.com | 1 | felixonmars-accelerated-domains |
 | codeloop.top | 1 | v2fly-geolocation-cn |
+| csgo2.wiki | 1 | felixonmars-accelerated-domains |
 | cydiabc.top | 1 | v2fly-geolocation-cn |
 | duanzhihu.com | 1 | felixonmars-accelerated-domains |
 | dytt8.net | 1 | acl4ssr-chinadomain |
@@ -68,6 +70,7 @@ API 查询与文件下载之间若上游刚好有新提交，记录的 SHA 可�
 | got001.com | 1 | acl4ssr-chinadomain |
 | helpshift.com | 1 | acl4ssr-chinadomain |
 | hollisterco.com | 1 | acl4ssr-chinadomain |
+| hopegoo.com | 1 | felixonmars-accelerated-domains |
 | hrtsea.com | 1 | acl4ssr-chinadomain |
 | im9.com | 1 | acl4ssr-chinadomain |
 | imacos.top | 1 | v2fly-geolocation-cn |
@@ -75,14 +78,11 @@ API 查询与文件下载之间若上游刚好有新提交，记录的 SHA 可�
 | itiger.com | 1 | felixonmars-accelerated-domains |
 | ixdzs.com | 1 | acl4ssr-chinadomain |
 | koyso.com | 1 | acl4ssr-chinadomain |
+| krene.com | 1 | felixonmars-accelerated-domains |
 | lancdns.com | 1 | acl4ssr-chinadomain |
 | lebo.top | 1 | v2fly-geolocation-cn |
 | lemicp.com | 1 | acl4ssr-chinadomain |
 | letitfly.me | 1 | acl4ssr-chinadomain |
-| letvlive.com | 1 | acl4ssr-chinadomain |
-| lizhi.io | 1 | acl4ssr-chinadomain |
-| longbridgeapp.com | 1 | felixonmars-accelerated-domains |
-| longbridgehk.com | 1 | felixonmars-accelerated-domains |
 
 ## 手动规则覆盖检查
 
