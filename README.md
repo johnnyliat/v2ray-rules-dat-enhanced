@@ -1,35 +1,19 @@
 <h1 align="center">v2rayN 增强规则 · 国内外分流</h1>
 
 <p align="center">
-  <a href="https://github.com/johnnyliat/v2ray-rules-dat-enhanced/actions/workflows/build.yml"><img alt="每日构建" src="https://github.com/johnnyliat/v2ray-rules-dat-enhanced/actions/workflows/build.yml/badge.svg"></a>
-  <a href="https://github.com/johnnyliat/v2ray-rules-dat-enhanced/actions/workflows/health.yml"><img alt="每周健康检查" src="https://github.com/johnnyliat/v2ray-rules-dat-enhanced/actions/workflows/health.yml/badge.svg"></a>
+  <a href="https://github.com/johnnyliat/v2ray-rules-dat-enhanced/actions/workflows/build.yml"><img src="https://github.com/johnnyliat/v2ray-rules-dat-enhanced/actions/workflows/build.yml/badge.svg?branch=main" alt="每日构建"></a>
+  <a href="https://github.com/johnnyliat/v2ray-rules-dat-enhanced/actions/workflows/health.yml"><img src="https://github.com/johnnyliat/v2ray-rules-dat-enhanced/actions/workflows/health.yml/badge.svg?branch=main" alt="每周健康检查"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="原创代码 MIT"></a>
 </p>
 
 <p align="center">
-  填三个地址，直接接管 v2rayN 的分流规则与双内核数据。<br/>
-  国内直连、境外代理、广告拦截，未知域名走代理 DoH 解析后按 IP 二次分流；Xray 与 sing-box 共用同一套规则，每天自动同步更新。
+  <strong>国内直连、境外代理、广告拦截，填好三个地址就能用。</strong><br>
+  为日常使用整理的 v2rayN 分流规则，支持 Xray 与 sing-box，提供三套路由预设，规则每日自动检查更新。
 </p>
 
----
-
-## 为什么用这个仓库？
-
-v2rayN 自带的默认「绕过大陆」规则比较基础，日常用有几个痛点：没有广告拦截、`geoip` 规则排在 `geosite` 前面（用 `IPOnDemand` 时会导致域名提前解析）、缺少 `.cn` 和苹果/谷歌国内域名直连，而且默认策略下冷门国内网站很容易被误送去代理。
-
-这个仓库在**保留 v2rayN 原版基础规则（局域网、国内公共 DNS）**的前提下，做了针对性增强：
-
-| 对比项 | v2rayN 默认规则 | 本仓库（Pro-v7-智能分流） |
-|---|---|---|
-| **广告拦截** | 无 | 第 1 条直接拦截 `geosite:category-ads-all` |
-| **规则顺序** | `geoip:cn` 在 `geosite:cn` 前 | **域名规则全部在前，IP 规则在后**，命中名单直接放行，不触发多余解析 |
-| **国内域名补全** | 仅靠 `geosite:cn` | 补齐 `.cn` 后缀（`tld-cn`）及 `apple-cn` 直连；Google 全部走代理（`geosite:google` 提前到 `geosite:cn` 之前） |
-| **境外域名** | 仅 `geosite:google` 显式代理，其余靠兜底 | `geosite:geolocation-!cn` 全量显式代理 |
-| **AI 服务** | 无专门规则，靠兜底 | `geosite:category-ai-!cn` 全部强制代理（ChatGPT、Claude、Gemini、Grok、Copilot 等），排在 `geosite:cn` 之前防出口撕裂 |
-| **UDP 443 / QUIC** | 全部阻断 | 只拦要走代理的，国内 QUIC 直连放行，国内站首次加载不用等回落 TCP |
-| **未知域名** | 不解析或直接落入兜底代理 | 域名未命中时才经**代理 DoH** 解析，按 IP 再判：`geoip:cn` 直连，其余代理 |
-| **双内核支持** | 需自行折腾转换 | 同时提供 `.dat`（Xray）和 `.srs`（sing-box），开 TUN 或切内核免换源 |
-
-> 附带提供「Pro-v7-全局代理」与「Pro-v7-仅代理被墙」两套预设，均已加上广告拦截。
+<p align="center">
+  <a href="#快速上手3-分钟配好">快速上手</a> · <a href="#为什么用这套规则">规则对比</a> · <a href="#三套路由预设">路由预设</a> · <a href="#按自己的习惯定制">Fork 定制</a>
+</p>
 
 ---
 
@@ -77,7 +61,28 @@ v2rayN 自带的默认「绕过大陆」规则比较基础，日常用有几个�
      - **TUN 模式**：打开 **启用 Tun** 开关，**系统代理** 下拉框选 **清除系统代理**，**路由** 下拉框选 **`Pro-v7-智能分流`**。
    - 注意：只点导入还不够，底部 **路由** 下拉框一定要选成 `Pro-v7-智能分流`，不选的话用的还是 v2rayN 默认规则。
 
----
+> 使用前需安装 [v2rayN](https://github.com/2dust/v2rayN) 并准备可用的代理节点。本仓库提供规则，不提供客户端或节点。三个地址中的 `{0}`、`{1}` 原样复制即可。教程以当前 `Pro-v7` 模板和对应客户端界面为例；下载耗时取决于网络，未来模板或客户端更新后，以实际显示为准。切换「全局代理」时也使用 `AsIs`，见下方预设表。
+
+## 为什么用这套规则？
+
+这套规则原本就是给我自己用的。平时不想在不同内核之间来回换规则，也希望国内网站尽量直连、Google 和境外 AI 服务统一走代理，遇到没收录的域名还能按 IP 再判断一次。于是保留 v2rayN 常用的局域网与国内 DNS 规则，在 Loyalsoldier Geo 数据的基础上，重新整理了路由顺序、手动规则和双内核数据。
+
+下面对比的是原先使用的 v2rayN 默认「绕过大陆」预设与本仓库当前的智能分流，不代表所有客户端版本或其他第三方规则都一样。
+
+| 对比项 | v2rayN 默认规则 | 本仓库（Pro-v7-智能分流） |
+|---|---|---|
+| **广告拦截** | 无 | 第 1 条直接拦截 `geosite:category-ads-all` |
+| **规则顺序** | `geoip:cn` 在 `geosite:cn` 前 | **域名规则全部在前，IP 规则在后**，已命中域名规则时无需为 GEOIP 提前解析 |
+| **国内域名补全** | 仅靠 `geosite:cn` | 补齐 `.cn` 后缀（`tld-cn`）及 `apple-cn` 直连；Google 全部走代理（`geosite:google` 提前到 `geosite:cn` 之前） |
+| **境外域名** | 仅 `geosite:google` 显式代理，其余靠兜底 | `geosite:geolocation-!cn` 全量显式代理 |
+| **AI 服务** | 无专门规则，靠兜底 | `geosite:category-ai-!cn` 全部强制代理（ChatGPT、Claude、Gemini、Grok、Copilot 等），排在 `geosite:cn` 之前防出口撕裂 |
+| **UDP 443 / QUIC** | 全部阻断 | 按域名与 IP 规则拦截需代理的 UDP 443，尽量保留国内 QUIC 直连，减少 TCP 回落等待 |
+| **未知域名** | 不解析或直接落入兜底代理 | 域名未命中时按 DNS 设置经**代理 DoH** 解析，按 IP 再判：`geoip:cn` 直连，其余代理 |
+| **双内核支持** | 数据来源和内核支持取决于客户端配置 | 同时提供 `.dat`（Xray）和 `.srs`（sing-box），开 TUN 或切内核免换源 |
+
+> 附带提供「Pro-v7-全局代理」与「Pro-v7-仅代理被墙」两套预设，均已加上广告拦截。
+
+> QUIC 的实际处理以规则优先级为准，分类重叠时可能存在例外。远程 DoH 需要客户端 DNS 配置正确；导入路由不会自动修改 DNS。
 
 ## 三套路由预设
 
@@ -85,75 +90,111 @@ v2rayN 自带的默认「绕过大陆」规则比较基础，日常用有几个�
 |---|---|:---:|:---:|---|
 | **Pro-v7-智能分流** | `IPOnDemand` | 代理 | 17 | **日常主力**：国内直连、境外与 AI 全部代理、国内 QUIC 直连、未知域名按 IP 再判 |
 | **Pro-v7-全局代理** | `AsIs` | 代理 | 5 | 除广告拦截与局域网外全部走代理；UDP 443 被拦截，QUIC 回落 TCP 走代理 |
-| **Pro-v7-仅代理被墙** | `AsIs` | 直连 | 14 | 仅被墙域名、Google、AI 与主流海外服务走代理，其余全部直连 |
+| **Pro-v7-仅代理被墙** | `AsIs` | 直连 | 14 | 预设名单中的被墙域名、Google、AI、指定境外服务及 IP 走代理，其余直连 |
 
-> **小提示**：路由模板（`template.json`）本身不会随 Geo 自动重导。以后如果模板规则有大版本升级，再点一次「一键导入规则集」并删掉旧版条目即可；日常规则数据（`.dat` / `.srs`）每天都会自动同步。
+> **小提示**：路由模板（`template.json`）本身不会随 Geo 自动重导。以后如果模板规则有大版本升级，再点一次「一键导入规则集」并删掉旧版条目即可；日常规则数据（`.dat` / `.srs`）由仓库每日检查更新，客户端按设置拉取。
 
----
+## 分流与 DNS
 
-## 分流原理与 DNS 说明
+智能分流优先匹配域名规则，只有未命中时才进入 IP 规则。下图从左到右展示正常请求的判断过程。
 
 ```mermaid
 flowchart LR
-    A["应用发起域名请求"] --> B{"命中前置域名规则？"}
-    B -->|"广告 / 境外 UDP 443"| C["直接拦截"]
-    B -->|"国内 / 局域网 / 手动直连"| D["本地 DNS 解析 → 直连"]
-    B -->|"境外 / AI / 手动代理"| E["交给代理节点远端解析 → 代理"]
-    B -->|"均未命中（未知域名）"| F["经代理 DoH 解析获取 IP"]
-    F --> G{"GEOIP 判断"}
-    G -->|"属于中国 IP"| D
-    G -->|"非中国 IP"| E
+    A[域名请求] --> B{按顺序匹配域名}
+    B -->|广告或命中 UDP 443 拦截| X[拦截]
+    B -->|国内或手动直连| D[直连]
+    B -->|境外或手动代理| P[代理]
+    B -->|未命中| E[按 DNS 设置经代理 DoH 预解析]
+    E --> F{匹配 IP 规则}
+    F -->|国内或局域网等直连 IP| D
+    F -->|其余 UDP 443| X
+    F -->|其余流量| P
 ```
 
-### 关于 DNS 与防泄露
-- **不用启用自定义 DNS**：保持 v2rayN 默认的「简易 DNS」即可。在「DNS 基础设置」里填好直连 DNS（如 `223.5.5.5` / `119.29.29.29`）和远程 DoH（如 `https://cloudflare-dns.com/dns-query`），直连走国内、代理和未知域名走远程 DoH（经代理出站）。
-- 仓库 `v2rayN/` 目录下的几个 DNS JSON 仅为极客手动折腾「自定义 DNS」时留的备用参考，**普通用户无需理会**（如手动粘贴 sing-box 版自定义 DNS，需先在界面里填好出站 DNS 解析器，否则 sing-box 1.14 会报错）。
-- **测漏自检**：连上代理后打开 [BrowserLeaks](https://browserleaks.com/dns)、[ipleak.net](https://ipleak.net) 或 [DNS Leak Test](https://www.dnsleaktest.com)，只要结果里不出现你本地的宽带运营商或路由器 IP 即为正常。
+### DNS 怎么设置？
+
+普通用户保持 v2rayN 的「简易 DNS」即可，不必启用自定义 DNS。在「DNS 基础设置」中核对以下两项：
+
+| 设置 | 参考值 |
+| --- | --- |
+| 直连 DNS | `https://dns.alidns.com/dns-query` |
+| 远程 DNS（经代理出站） | `https://cloudflare-dns.com/dns-query` |
+| Bootstrap DNS | `119.29.29.29` |
+
+已知直连域名使用国内解析，代理流量与未知域名按客户端和内核的实际配置使用远程解析。仓库 `v2rayN/` 下的 DNS JSON 仅供手动配置参考，不是必须导入的文件。使用 sing-box 自定义 DNS 时，还需核对客户端的出站 DNS 解析器设置。
+
+### DNS 自检
+
+连接后可用 [BrowserLeaks](https://browserleaks.com/dns)、[ipleak.net](https://ipleak.net) 和 [DNS Leak Test](https://www.dnsleaktest.com) 检查当前浏览器查询是否符合预期。需要确认实际远程解析走代理，不能单凭检测网站未显示本地运营商就判定所有 DNS 请求都没有泄漏。
+
+<details>
+<summary><strong>查看完整规则匹配顺序（智能分流）</strong></summary>
 
 ### 规则匹配顺序（Pro-v7-智能分流 17 条）
 规则从上到下依次匹配，先命中先执行：
 
 1. **拦截**：`geosite:category-ads-all`（广告）
 2. **直连（域名）**：`geosite:private`（局域网） → 手动直连 → 中国公共 DNS 域名
-3. **拦截（境外 UDP 443）**：手动代理、Google、AI、境外域名的 UDP 443 拦下，逼 QUIC 回落 TCP 走代理；国内 QUIC 不拦、直连放行
+3. **拦截（境外 UDP 443）**：手动代理、Google、AI、境外域名的 UDP 443 拦下，逼 QUIC 回落 TCP 走代理；未命中前置拦截的国内 QUIC 直连放行
 4. **代理（手动、Google 与 AI）**：手动代理 → `geosite:google`、`geosite:category-ai-!cn` 全部走代理（排在 `geosite:cn` 之前，因为 `geosite:cn` 里本身就有 Google 与部分 AI 域名，放后面会被截胡走直连）
 5. **直连（国内域名）**：`geosite:cn` → `geosite:tld-cn`（`.cn`） → `geosite:apple-cn`
 6. **代理（境外域名）**：`geosite:geolocation-!cn`
 7. **直连（IP）**：`geoip:private` → 中国公共 DNS（35 个 IP） → **`geoip:cn`**（未知域名走到这里才触发解析）
-8. **拦截（未知 UDP 443）**：仍未判定的 UDP 443 只剩境外，拦下回落 TCP
+8. **拦截（未知 UDP 443）**：仍未匹配直连或代理规则的 UDP 443，拦下并让支持回落的应用改用 TCP
 9. **兜底**：其余全部走代理（`0-65535` TCP/UDP）
 
----
+</details>
 
-## 使用边界（实话实说）
+## 更新规则
 
-没有任何分流规则能做到 100% 绝对完美，以下情况属于正常机制边界：
-- **冷门域名 CDN 偏差**：未知域名通过境外 DoH 解析出中国 IP 后走直连，但境外 DoH 返回的 IP 未必是你当前宽带最快的国内 CDN 节点。
-- **断网/节点挂掉**：代理不可用时，已知直连域名不受影响，但未知域名会因为代理 DoH 连不上而无法打开。
-- **App 内置 DoH**：浏览器或部分 App 如果自带独立 DoH 绕过系统代理，客户端规则管不到。
+- **Geo 数据（`.dat` / `.srs`）**：仓库每日北京时间 09:07 计划检查上游，有变化才更新产物。客户端按照前面设置的 24 小时间隔更新，也可以通过「帮助 → 检查更新」手动更新。
+- **路由模板**：手动规则或模板更新后，需要重新「一键导入规则集」，并切换到最新的路由预设。Geo 自动更新不会自动重导模板。
 
----
+如果更新失败，先检查 GitHub 访问和代理节点，再查看 [每日构建](https://github.com/johnnyliat/v2ray-rules-dat-enhanced/actions/workflows/build.yml) 状态。不必删除已经可用的规则。
 
-## 技术架构与自动化构建（给折腾党看）
+## 按自己的习惯定制
 
-这个仓库的规则和产物全部由代码生成和 CI 自动验证，不靠肉眼和手动打包：
+这个仓库按我自己的使用需求整理，已经可以直接用于日常分流。如果你有不同的访问习惯、代理范围或广告拦截需求，欢迎 Fork 一份自己维护，也可以让 AI 在你的 Fork 中协助修改。
+
+| 文件 | 修改内容 |
+| --- | --- |
+| [`custom-direct.txt`](custom-direct.txt) | 智能分流的手动直连规则 |
+| [`custom-proxy.txt`](custom-proxy.txt) | 智能分流的手动代理规则 |
+| [`custom-block.txt`](custom-block.txt) | 三套路由的额外拦截规则 |
+
+每行一条，例如 `domain:example.com`，或者上游已存在的 `geosite:` 分类。不要把同一目标放进冲突的策略文件。生成的 JSON 不需要手工修改。
+
+Fork 后记得把模板生成器、验证脚本、工作流中的固定仓库地址以及客户端的三个来源一并改成自己的仓库，启用 Actions，完成首轮构建并确认 Release 和 `release` 分支上的数据可用。否则即使 Fork 成功，也可能继续引用这里的规则。
+
+## 使用边界与常见问题
+
+- 导入后没有变化：检查主界面底部的「路由」是否真的选中了智能分流，同时核对两个域名解析策略。
+- 冷门国内网站速度不理想：境外 DoH 解析得到的国内 CDN 不一定是当前宽带最快的节点。
+- 节点不可用：已知直连域名通常不依赖代理，但未知域名可能因为远程 DoH 无法访问而解析失败。
+- 个别应用异常：检查广告拦截、QUIC 与客户端接管范围；浏览器或 App 自带 DoH 可能不受当前分流控制。
+- 安卓 v2rayNG：可在 Geo 文件设置里填本仓库的 `.dat` 下载地址使用同一份数据；路由预设为客户端内置，无法导入本仓库模板，需要时按预设表手动添加规则。
+
+问题反馈欢迎提交 [Issues](https://github.com/johnnyliat/v2ray-rules-dat-enhanced/issues)，附客户端版本、内核、路由预设、问题域名及脱敏日志即可。
+
+<details>
+<summary><strong>技术架构、自动化检查与仓库结构</strong></summary>
+
+上游 Loyalsoldier DAT 原样同步，额外规则由路由模板补充，并转换出同源的 sing-box SRS 数据。外部名单的交叉比对仅生成报告，不会自动并入 DAT。
 
 ```mermaid
 flowchart LR
-    A["Loyalsoldier 上游 dat"] --> B["SHA256 校验 & 交叉比对"]
-    B --> C{"内容或源码有变化？"}
-    C -->|"无变化"| D["跳过发布"]
-    C -->|"有变化"| E["build_routing.py 生成路由 JSON"]
-    E --> F["geodat2srs 转换 .srs"]
-    F --> G["真实 Xray + sing-box 双核心校验"]
-    G --> H["锚点实测 & 分类缩水守卫"]
-    H --> I["推 release 分支 & 发 Release（保留近 10 版）"]
+    A[上游 DAT 与手动规则] --> B[哈希核对与交叉比对]
+    B --> C{有变化？}
+    C -->|无| D[跳过发布]
+    C -->|有| E[生成模板与转换 SRS]
+    E --> F[双核心检查与回归验证]
+    F --> G[更新 release 分支与 Release]
 ```
 
 - **构建频率**：`.github/workflows/build.yml` 每天 **09:07（北京时间）** 定时运行，上游有更新才发版，无变化自动跳过；只保留最近 10 个 Release，防止仓库臃肿。
 - **发布前门禁**：
   - **双核心实测**：下载锁定版本的真实 `Xray` 与 `sing-box` 二进制（校验官方 `.dgst` / SHA256），跑通三套路由配置检查、`sing-box` 实际启动冒烟测试，以及具体域名/IP 的路由锚点断言（`tests/anchors.json`）。
-  - **防上游翻车**：`check_category_counts.py` 逐条核对被减条目是否仍由新版覆盖承接，真正无人承接的丢失超过 10 条才拦；使用中的分类归零或消失即失败；扩张只提示。
+  - **防上游翻车**：`check_category_counts.py` 逐条核对被减条目是否仍由新版覆盖承接，真正无人承接的丢失同时超过 10 条且超过旧版 0.1% 才拦；使用中的分类归零或消失即失败；扩张只提示。
   - **外部交叉验证**：每次构建拉取 `v2fly`、`felixonmars`、`ACL4SSR` 三张表对比缺口，输出至 [`crosscheck-report.md`](crosscheck-report.md) 供人工参考，不盲目自动合并。
 - **持续巡检**：`health.yml` 每周一 10:00 用零依赖脚本 `verify_release.py` 对线上所有下载链接、`manifest.json` 和核心可用性做独立复核；`keepalive.yml` 防止仓库长期无提交导致定时任务被 GitHub 停用。
 
@@ -165,6 +206,14 @@ flowchart LR
 | `custom-direct.txt`、`custom-proxy.txt`、`custom-block.txt` | 手动增补规则的唯一源头，改完自动重编并递增模板版本 |
 | `scripts/` | 路由生成、核心校验、锚点测试、防缩水守卫与独立验证脚本 |
 | `sources.txt` | 构建依赖的全部上游地址白名单 |
+
+更多维护细节见 [架构说明](docs/ARCHITECTURE.md) 与 [测试记录](docs/test-results/README.md)。
+
+</details>
+
+## 相关项目与致谢
+
+手机上使用 Shadowrocket 的朋友，可以看看配套的 [Shadowrocket 懒人配置 · DNS 国内外分流](https://github.com/johnnyliat/shadowrocket-lazy-dns-split)，也是按相近的日常使用需求维护的规则。
 
 <details>
 <summary>上游数据来源与许可证</summary>
