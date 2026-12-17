@@ -1,7 +1,7 @@
 # 上游交叉验证报告
 
-生成时间：2026-12-16 12:14 UTC；geosite.dat SHA256：`667ed5a15a2697a0202cd929505998cd735953a5e6d00cabce1fe687e5ea77c1`。
-来源版本：v2fly-geolocation-cn=6ae6cfa36920fc2b5f0e63164157b6abb53e6e98 felixonmars-accelerated-domains=ae239973646a019514822480e7bfb8d8cfd80731 acl4ssr-chinadomain=9b129320b0adcafac15ac844e8991aebdeb0b54a
+生成时间：2026-12-17 07:05 UTC；geosite.dat SHA256：`af10196111a0de56d070f39cc5eab6f8ae724f827ef4da226d74d4115cb930cc`。
+来源版本：v2fly-geolocation-cn=6ae6cfa36920fc2b5f0e63164157b6abb53e6e98 felixonmars-accelerated-domains=ba33b9458abd69329224ddc813a0ebf8afbcc652 acl4ssr-chinadomain=9b129320b0adcafac15ac844e8991aebdeb0b54a
 三张外部国内域名表对照 Loyalsoldier `geosite:cn` / `tld-cn`：
 在外部表里、但上游没覆盖的叫缺口。**缺口只报告、不自动采纳**，
 是否加进 `custom-direct.txt` 由 li 定。
@@ -11,7 +11,7 @@
 | 来源 | 解析域名数 | 缺口数 |
 |---|---:|---:|
 | v2fly-geolocation-cn | 1758 | 22 |
-| felixonmars-accelerated-domains | 107788 | 27 |
+| felixonmars-accelerated-domains | 107877 | 27 |
 | acl4ssr-chinadomain | 617 | 85 |
 
 三表合计缺口（去重）：**134** 个。
@@ -26,7 +26,7 @@ API 查询与文件下载之间若上游刚好有新提交，记录的 SHA 可�
 | 来源 | 文件路径 | 最近提交 |
 |---|---|---|
 | v2fly-geolocation-cn | v2fly/domain-list-community 的 data/geolocation-cn | `6ae6cfa36920fc2b5f0e63164157b6abb53e6e98` |
-| felixonmars-accelerated-domains | felixonmars/dnsmasq-china-list 的 accelerated-domains.china.conf | `ae239973646a019514822480e7bfb8d8cfd80731` |
+| felixonmars-accelerated-domains | felixonmars/dnsmasq-china-list 的 accelerated-domains.china.conf | `ba33b9458abd69329224ddc813a0ebf8afbcc652` |
 | acl4ssr-chinadomain | ACL4SSR/ACL4SSR 的 Clash/ChinaDomain.list | `9b129320b0adcafac15ac844e8991aebdeb0b54a` |
 
 ## 缺口例子（前 50 个，按出现来源数、再按字母排序）
