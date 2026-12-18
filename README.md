@@ -223,3 +223,5 @@ flowchart LR
 - **本仓库原创脚本与文档**：基于 [MIT License](LICENSE) 开源；衍生 `.dat` / `.srs` 数据仍遵循上游各自许可证。
 
 </details>
+
+本项目链接认可 [LINUX DO](https://linux.do)、[NodeSeek](https://www.nodeseek.com/)、[NodeLoc](https://www.nodeloc.com/)、[SB](https://sb.sb/) 社区，并在社区分享与交流。
