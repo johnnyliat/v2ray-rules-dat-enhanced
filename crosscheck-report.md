@@ -1,7 +1,7 @@
 # 上游交叉验证报告
 
-生成时间：2026-12-17 07:05 UTC；geosite.dat SHA256：`af10196111a0de56d070f39cc5eab6f8ae724f827ef4da226d74d4115cb930cc`。
-来源版本：v2fly-geolocation-cn=6ae6cfa36920fc2b5f0e63164157b6abb53e6e98 felixonmars-accelerated-domains=ba33b9458abd69329224ddc813a0ebf8afbcc652 acl4ssr-chinadomain=9b129320b0adcafac15ac844e8991aebdeb0b54a
+生成时间：2026-12-18 06:27 UTC；geosite.dat SHA256：`3074cfdfdfd12cde82245f4de14cc1ffc12cdec8e677e056a7f3aa33c12daabe`。
+来源版本：v2fly-geolocation-cn=6ae6cfa36920fc2b5f0e63164157b6abb53e6e98 felixonmars-accelerated-domains=194d49c26c543fa77f420a084c9d8020312ab46e acl4ssr-chinadomain=9b129320b0adcafac15ac844e8991aebdeb0b54a
 三张外部国内域名表对照 Loyalsoldier `geosite:cn` / `tld-cn`：
 在外部表里、但上游没覆盖的叫缺口。**缺口只报告、不自动采纳**，
 是否加进 `custom-direct.txt` 由 li 定。
@@ -11,7 +11,7 @@
 | 来源 | 解析域名数 | 缺口数 |
 |---|---:|---:|
 | v2fly-geolocation-cn | 1758 | 22 |
-| felixonmars-accelerated-domains | 107877 | 27 |
+| felixonmars-accelerated-domains | 107839 | 27 |
 | acl4ssr-chinadomain | 617 | 85 |
 
 三表合计缺口（去重）：**134** 个。
@@ -26,7 +26,7 @@ API 查询与文件下载之间若上游刚好有新提交，记录的 SHA 可�
 | 来源 | 文件路径 | 最近提交 |
 |---|---|---|
 | v2fly-geolocation-cn | v2fly/domain-list-community 的 data/geolocation-cn | `6ae6cfa36920fc2b5f0e63164157b6abb53e6e98` |
-| felixonmars-accelerated-domains | felixonmars/dnsmasq-china-list 的 accelerated-domains.china.conf | `ba33b9458abd69329224ddc813a0ebf8afbcc652` |
+| felixonmars-accelerated-domains | felixonmars/dnsmasq-china-list 的 accelerated-domains.china.conf | `194d49c26c543fa77f420a084c9d8020312ab46e` |
 | acl4ssr-chinadomain | ACL4SSR/ACL4SSR 的 Clash/ChinaDomain.list | `9b129320b0adcafac15ac844e8991aebdeb0b54a` |
 
 ## 缺口例子（前 50 个，按出现来源数、再按字母排序）
@@ -49,6 +49,7 @@ API 查询与文件下载之间若上游刚好有新提交，记录的 SHA 可�
 | chinaplay.store | 1 | acl4ssr-chinadomain |
 | cloudxns.net | 1 | acl4ssr-chinadomain |
 | cm.steampowered.com | 1 | acl4ssr-chinadomain |
+| cn.download.nvidia.com | 1 | acl4ssr-chinadomain |
 | cn163.net | 1 | acl4ssr-chinadomain |
 | cnbetacdn.com | 1 | felixonmars-accelerated-domains |
 | codeloop.top | 1 | v2fly-geolocation-cn |
@@ -69,7 +70,6 @@ API 查询与文件下载之间若上游刚好有新提交，记录的 SHA 可�
 | helpshift.com | 1 | acl4ssr-chinadomain |
 | hollisterco.com | 1 | acl4ssr-chinadomain |
 | hrtsea.com | 1 | acl4ssr-chinadomain |
-| im9.com | 1 | acl4ssr-chinadomain |
 | imacos.top | 1 | v2fly-geolocation-cn |
 | images-amazon.com | 1 | acl4ssr-chinadomain |
 | itiger.com | 1 | felixonmars-accelerated-domains |
@@ -118,6 +118,6 @@ API 查询与文件下载之间若上游刚好有新提交，记录的 SHA 可�
 行尾 `# 注释`去掉，只取第一个空白分隔的 token；
 注释、空行、`include:` 行、正则与关键词条目不计入域名集合。
 覆盖判定：域名本身或任一父后缀在上游 Domain 型条目里，或恰好
-等于某个 Full 型条目，即算覆盖；上游 Regex 型条目（cn 侧 7 条）无法比对，不参与判定。直连对照用
+等于某个 Full 型条目，即算覆盖；上游 Regex 型条目（cn 侧 3 条）无法比对，不参与判定。直连对照用
 `geosite:cn` + `tld-cn` 的并集；代理对照用 `geolocation-!cn`。
 本次 dat 里 tld-cn 的 Domain 条目有 0 条不在 cn 里。
