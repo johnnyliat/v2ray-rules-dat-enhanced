@@ -1,6 +1,6 @@
 # 上游交叉验证报告
 
-生成时间：2026-12-21 07:06 UTC；geosite.dat SHA256：`31d02d843e26c8d2cd99ddd914211b1c78bf70ebfac88ff77d27134ac8685602`。
+生成时间：2026-12-22 07:29 UTC；geosite.dat SHA256：`a5cb3b92ad037a8dd2c7e92e6e73ee108113df53a31ef40dd1fbe4dacb84c376`。
 来源版本：v2fly-geolocation-cn=e43a06f2f0b017d0e76d9cb72ee97c67293ae16f felixonmars-accelerated-domains=96305152fb56383b94faff21fe5c38002d0864d6 acl4ssr-chinadomain=9b129320b0adcafac15ac844e8991aebdeb0b54a
 三张外部国内域名表对照 Loyalsoldier `geosite:cn` / `tld-cn`：
 在外部表里、但上游没覆盖的叫缺口。**缺口只报告、不自动采纳**，
