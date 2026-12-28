@@ -89,7 +89,7 @@
 
 | 预设名称 | 解析策略 | 兜底出口 | 规则数 | 适用场景 |
 |---|---|:---:|:---:|---|
-| **Pro-v11-智能分流** | `IPOnDemand` | 代理 | 20 | **日常主力**：国内直连、境外与 AI 全部代理、游戏下载直连/国外游戏代理、国内 QUIC 直连、未知域名按 IP 再判 |
+| **Pro-v11-智能分流** | `IPOnDemand` | 代理 | 20 | **日常主力**：国内直连、境外与 AI 全部代理、游戏下载直连/国外游戏代理、国内 QUIC 直连、BT 直连、未知域名按 IP 再判 |
 | **Pro-v11-全局代理** | `AsIs` | 代理 | 5 | 除广告拦截与局域网外全部走代理；UDP 443 被拦截，QUIC 回落 TCP 走代理 |
 | **Pro-v11-仅代理被墙** | `AsIs` | 直连 | 14 | 预设名单中的被墙域名、Google、AI、指定境外服务及 IP 走代理，其余直连 |
 
@@ -134,13 +134,13 @@ flowchart LR
 ### 规则匹配顺序（Pro-v11-智能分流 20 条）
 规则从上到下依次匹配，先命中先执行：
 
-1. **拦截**：`geosite:category-ads-all`（广告）
-2. **直连（域名）**：`geosite:private`（局域网） → 手动直连 → 中国公共 DNS 域名 → 游戏下载与国内游戏（`geosite:category-game-platforms-download`、`geosite:category-games-cn`、国外游戏的中国端点 `geosite:category-games-!cn@cn`）
+1. **BT 直连与广告拦截**：`bittorrent` 协议直连（P2P 不走代理）→ `geosite:category-ads-all`（广告）
+2. **直连（域名）**：`geosite:private` + `geoip:private`（局域网） → 手动直连 → 中国公共 DNS 域名 → 游戏下载与国内游戏（`geosite:category-game-platforms-download`、`geosite:category-games-cn`、国外游戏的中国端点 `geosite:category-games-!cn@cn`）
 3. **UDP 443 选择性拦截**：国内域名（`geosite:cn`、`geosite:tld-cn`、`geosite:apple-cn`）的 UDP 443 直连放行，其余 UDP 443 拦下，逼境外 QUIC 回落 TCP 走代理
 4. **代理（手动、Google、AI 与国外游戏）**：手动代理 → `geosite:google`、`geosite:category-ai-!cn`、`geosite:category-games-!cn` 全部走代理（排在 `geosite:cn` 之前，因为 `geosite:cn` 里本身就有 Google 与部分 AI、国外游戏域名，放后面会被截胡走直连）
 5. **直连（国内域名）**：`geosite:cn` → `geosite:tld-cn`（`.cn`） → `geosite:apple-cn`
 6. **代理（境外域名）**：`geosite:geolocation-!cn`
-7. **直连（IP）**：`geoip:private` → 中国公共 DNS（35 个 IP） → **`geoip:cn`**（未知域名走到这里才触发解析）
+7. **直连（IP）**：中国公共 DNS（35 个 IP） → **`geoip:cn`**（未知域名走到这里才触发解析）
 8. **兜底**：其余全部走代理（`0-65535` TCP/UDP）
 
 </details>
@@ -172,6 +172,7 @@ Fork 后记得把模板生成器、验证脚本、工作流中的固定仓库地
 - 冷门国内网站速度不理想：境外 DoH 解析得到的国内 CDN 不一定是当前宽带最快的节点。
 - 节点不可用：已知直连域名通常不依赖代理，但未知域名可能因为远程 DoH 无法访问而解析失败。
 - 个别应用异常：检查广告拦截、QUIC 与客户端接管范围；浏览器或 App 自带 DoH 可能不受当前分流控制。
+- sing-box TUN（旧版 TUN 保护）兼容：v2rayN 翻译 sing-box 配置时，带域名名单的拦截规则会被转成 DNS 拦截并丢掉 UDP/端口条件，所以本仓库只在广告与手动拦截使用域名拦截；Fork 定制 `custom-block.txt` 时只放纯域名，不要写带端口或协议的拦截规则。
 - 安卓 v2rayNG：可在 Geo 文件设置里填本仓库的 `.dat` 下载地址使用同一份数据；路由预设为客户端内置，无法导入本仓库模板，需要时按预设表手动添加规则。
 
 问题反馈欢迎提交 [Issues](https://github.com/johnnyliat/v2ray-rules-dat-enhanced/issues)，附客户端版本、内核、路由预设、问题域名及脱敏日志即可。
@@ -195,6 +196,7 @@ flowchart LR
 - **发布前门禁**：
   - **双核心实测**：下载锁定版本的真实 `Xray` 与 `sing-box` 二进制（校验官方 `.dgst` / SHA256），跑通三套路由配置检查、`sing-box` 实际启动冒烟测试，以及具体域名/IP 的路由锚点断言（`tests/anchors.json`）。
   - **防上游翻车**：`check_category_counts.py` 逐条核对被减条目是否仍由新版覆盖承接，真正无人承接的丢失同时超过 10 条且超过旧版 0.1% 才拦；使用中的分类归零或消失即失败；扩张只提示。
+  - **结构守卫**：构建时静态校验拦截规则不带域名名单（广告/手动除外）、无重复无条件拦截、局域网直连排在无条件拦截之前，防止 sing-box TUN 下 DNS 误杀与死规则复发。
   - **外部交叉验证**：每次构建拉取 `v2fly`、`felixonmars`、`ACL4SSR` 三张表对比缺口，输出至 [`crosscheck-report.md`](crosscheck-report.md) 供人工参考，不盲目自动合并。
 - **持续巡检**：`health.yml` 每周一 10:00 用零依赖脚本 `verify_release.py` 对线上所有下载链接、`manifest.json` 和核心可用性做独立复核；`keepalive.yml` 防止仓库长期无提交导致定时任务被 GitHub 停用。
 
