@@ -26,14 +26,6 @@
   {
     "outboundTag": "direct",
     "enabled": true,
-    "remarks": "局域网IP直连",
-    "ip": [
-      "geoip:private"
-    ]
-  },
-  {
-    "outboundTag": "direct",
-    "enabled": true,
     "remarks": "手动直连",
     "domain": [
       "domain:taobao.com",
@@ -91,6 +83,16 @@
       "geosite:cn",
       "geosite:tld-cn",
       "geosite:apple-cn"
+    ]
+  },
+  {
+    "outboundTag": "direct",
+    "enabled": true,
+    "remarks": "局域网IP UDP443直连",
+    "port": "443",
+    "network": "udp",
+    "ip": [
+      "geoip:private"
     ]
   },
   {
@@ -167,6 +169,14 @@
     "remarks": "境外域名代理",
     "domain": [
       "geosite:geolocation-!cn"
+    ]
+  },
+  {
+    "outboundTag": "direct",
+    "enabled": true,
+    "remarks": "局域网IP直连",
+    "ip": [
+      "geoip:private"
     ]
   },
   {

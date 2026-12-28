@@ -420,7 +420,6 @@ def build_whitelist(direct: list[str], proxy: list[str],
         rules.append(rule("block", "手动拦截", domain=list(block)))
     rules += [
         rule("direct", "局域网域名直连", domain=["geosite:private"]),
-        rule("direct", "局域网IP直连", ip=["geoip:private"]),
         rule("direct", "手动直连", domain=list(direct)),
         rule("direct", "中国公共DNS直连", domain=list(CN_DNS_DOMAINS)),
         # 游戏下载与国内游戏直连（2026-12-28 li 拍板）：下载分类
@@ -445,6 +444,11 @@ def build_whitelist(direct: list[str], proxy: list[str],
         rule("direct", "国内域名UDP443直连", port="443", network="udp",
              domain=["geosite:cn", "geosite:tld-cn",
                      "geosite:apple-cn"]),
+        # 局域网 IP 的 UDP443 在拦截前放行；只带端口条件，
+        # 普通 TCP 域名不触发 IPOnDemand 提前解析。全协议
+        # 局域网 IP 直连在 IP 规则段（见下）。
+        rule("direct", "局域网IP UDP443直连", port="443",
+             network="udp", ip=["geoip:private"]),
         rule("block", "境外UDP443拦截", port="443", network="udp"),
         rule("proxy", "手动代理", domain=list(proxy)),
         # Google 全部代理必须排在 geosite:cn 之前：geosite:cn 里
@@ -471,6 +475,7 @@ def build_whitelist(direct: list[str], proxy: list[str],
              domain=["geosite:apple-cn"]),
         rule("proxy", "境外域名代理",
              domain=["geosite:geolocation-!cn"]),
+        rule("direct", "局域网IP直连", ip=["geoip:private"]),
         rule("direct", "中国公共DNS IP直连", ip=list(CN_DNS_IPS)),
         rule("direct", "国内IP直连（IPOnDemand：走到 IP 规则时才解析）", ip=["geoip:cn"]),
         rule("proxy", "其余全部代理", port="0-65535", network="tcp,udp"),
@@ -902,13 +907,23 @@ def verify(name: str, rules: list[dict], direct: list[str], proxy: list[str],
     if unconditional:
         block_idx = next(i for i, r in enumerate(rules)
                          if r["remarks"] == unconditional[0])
+        udp_private_before = any(
+            "geoip:private" in r.get("ip", [])
+            and r.get("port") == "443" and r.get("network") == "udp"
+            for r in rules[:block_idx])
         for i, r in enumerate(rules):
-            if "geosite:private" in r.get("domain", []) \
-                    or "geoip:private" in r.get("ip", []):
-                if i > block_idx:
-                    raise ValueError(
-                        f"{name}: 局域网直连 {r['remarks']} 排在"
-                        "无条件 UDP443 拦截之后，内网 QUIC 被误拦")
+            if i <= block_idx:
+                continue
+            if "geosite:private" in r.get("domain", []):
+                raise ValueError(
+                    f"{name}: 局域网直连 {r['remarks']} 排在"
+                    "无条件 UDP443 拦截之后，内网 QUIC 被误拦")
+            if "geoip:private" in r.get("ip", []) \
+                    and not udp_private_before:
+                raise ValueError(
+                    f"{name}: 局域网直连 {r['remarks']} 排在"
+                    "无条件 UDP443 拦截之后且无 UDP443 前置放行，"
+                    "内网 QUIC 被误拦")
     if block:
         order = [o for o in order if o != "手动拦截"]
     if name == "whitelist.json":
@@ -922,14 +937,15 @@ def verify(name: str, rules: list[dict], direct: list[str], proxy: list[str],
             raise ValueError("whitelist.json: 手动代理与 custom-proxy.txt 不一致")
         expected = [
             "bittorrent直连", "广告拦截",
-            "局域网域名直连", "局域网IP直连",
+            "局域网域名直连",
             "手动直连", "中国公共DNS直连",
             "游戏下载与国内游戏直连",
-            "国内域名UDP443直连", "境外UDP443拦截", "手动代理", "Google全部代理", "AI全部代理",
+            "国内域名UDP443直连", "局域网IP UDP443直连",
+            "境外UDP443拦截", "手动代理", "Google全部代理", "AI全部代理",
             "国外游戏代理",
             "国内域名直连", ".cn域名直连",
             "Apple中国节点直连", "境外域名代理",
-            "中国公共DNS IP直连",
+            "局域网IP直连", "中国公共DNS IP直连",
             "国内IP直连（IPOnDemand：走到 IP 规则时才解析）",
             "其余全部代理",
         ]
