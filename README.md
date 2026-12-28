@@ -12,7 +12,7 @@
 </p>
 
 <p align="center">
-  <a href="#电脑版-v2rayn-快速上手3-分钟配好">快速上手</a> · <a href="#安卓版-v2rayng-使用方法智能分流">安卓 v2rayNG</a> · <a href="#为什么用这套规则">规则对比</a> · <a href="#三套路由预设">路由预设</a> · <a href="#按自己的习惯定制">Fork 定制</a>
+  <a href="#电脑版-v2rayn-快速上手3-分钟配好">电脑版 v2rayN 快速上手</a> · <a href="#安卓版-v2rayng-使用方法智能分流">安卓 v2rayNG</a> · <a href="#为什么用这套规则">规则对比</a> · <a href="#三套路由预设">路由预设</a> · <a href="#按自己的习惯定制">Fork 定制</a>
 </p>
 
 ---
