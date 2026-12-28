@@ -269,6 +269,12 @@
       "kind": "udp443",
       "routing": "blacklist",
       "note": "黑名单 UDP443 锚点：未收录域名 QUIC 被无条件拦截回落 TCP（2026-12-28 无域名名单形式）"
+    },
+    {
+      "domain": "bittorrent",
+      "expect": "direct",
+      "kind": "bittorrent",
+      "note": "白名单协议锚点：BitTorrent 协议握手探测，智能分流首条 bittorrent 直连（2026-12-28 补，与黑名单对齐）"
     }
   ]
 }

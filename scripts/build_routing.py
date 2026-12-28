@@ -411,6 +411,9 @@ def read_custom(path: Path, allow_empty: bool = False) -> list[str]:
 def build_whitelist(direct: list[str], proxy: list[str],
                     block: list[str] | None = None) -> list[dict]:
     rules = [
+        # BT 直连（2026-12-28 补，与黑名单对齐）：P2P 流量不走
+        # 代理，防拖垮 VPS 流量与版权投诉风险。
+        rule("direct", "bittorrent直连", protocol=["bittorrent"]),
         rule("block", "广告拦截", domain=["geosite:category-ads-all"]),
     ]
     if block:
@@ -918,7 +921,8 @@ def verify(name: str, rules: list[dict], direct: list[str], proxy: list[str],
         if manual_proxy["domain"] != proxy:
             raise ValueError("whitelist.json: 手动代理与 custom-proxy.txt 不一致")
         expected = [
-            "广告拦截", "局域网域名直连", "局域网IP直连",
+            "bittorrent直连", "广告拦截",
+            "局域网域名直连", "局域网IP直连",
             "手动直连", "中国公共DNS直连",
             "游戏下载与国内游戏直连",
             "国内域名UDP443直连", "境外UDP443拦截", "手动代理", "Google全部代理", "AI全部代理",

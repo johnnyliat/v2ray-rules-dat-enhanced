@@ -1,5 +1,13 @@
 [
   {
+    "outboundTag": "direct",
+    "enabled": true,
+    "remarks": "bittorrent直连",
+    "protocol": [
+      "bittorrent"
+    ]
+  },
+  {
     "outboundTag": "block",
     "enabled": true,
     "remarks": "广告拦截",
