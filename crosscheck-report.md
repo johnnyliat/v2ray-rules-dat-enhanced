@@ -1,6 +1,6 @@
 # 上游交叉验证报告
 
-生成时间：2026-12-28 07:57 UTC；geosite.dat SHA256：`e67c75a7b9679e34f46bc0818d2549c573a9ce5a3190982f61590b2957f559ad`。
+生成时间：2026-12-28 11:27 UTC；geosite.dat SHA256：`e67c75a7b9679e34f46bc0818d2549c573a9ce5a3190982f61590b2957f559ad`。
 来源版本：v2fly-geolocation-cn=e43a06f2f0b017d0e76d9cb72ee97c67293ae16f felixonmars-accelerated-domains=cec9ce1eb38bc8feced1282cf494a82e4e8b1e5f acl4ssr-chinadomain=9b129320b0adcafac15ac844e8991aebdeb0b54a
 三张外部国内域名表对照 Loyalsoldier `geosite:cn` / `tld-cn`：
 在外部表里、但上游没覆盖的叫缺口。**缺口只报告、不自动采纳**，
@@ -105,6 +105,14 @@ API 查询与文件下载之间若上游刚好有新提交，记录的 SHA 可�
 | domain:letitfly.me | 域名条目 | 上游无收录 | 上游两边都没收录，手动规则是唯一判定 |
 | domain:galaxymacau.com | 域名条目 | 上游无收录 | 上游两边都没收录，手动规则是唯一判定 |
 | domain:lebo.top | 域名条目 | 上游无收录 | 上游两边都没收录，手动规则是唯一判定 |
+| domain:client-download.steampowered.com | 域名条目 | 与上游相反 | 上游 geolocation-!cn 走代理，手动规则翻为直连 |
+| domain:client-update.steampowered.com | 域名条目 | 与上游相反 | 上游 geolocation-!cn 走代理，手动规则翻为直连 |
+| domain:dl.steam.ksyna.com | 域名条目 | 冗余 | 上游 geosite:cn / tld-cn 已直连，手动规则可留可删 |
+| domain:st.dl.pinyuncloud.com | 域名条目 | 上游无收录 | 上游两边都没收录，手动规则是唯一判定 |
+| domain:steampipe.steamcontent.tnkjmec.com | 域名条目 | 上游无收录 | 上游两边都没收录，手动规则是唯一判定 |
+| domain:cdn.mileweb.cs.steampowered.com.8686c.com | 域名条目 | 冗余 | 上游 geosite:cn / tld-cn 已直连，手动规则可留可删 |
+| domain:pdl.wow.battlenet.com.cn | 域名条目 | 冗余 | 上游 geosite:cn / tld-cn 已直连，手动规则可留可删 |
+| domain:steamcdn-a.akamaihd.net | 域名条目 | 与上游相反 | 上游 geolocation-!cn 走代理，手动规则翻为直连 |
 | domain:skk.moe | 域名条目 | 上游无收录 | 上游两边都没收录，手动规则是唯一判定 |
 | domain:ip.cn | 域名条目 | 与上游相反 | 上游 geosite:cn / tld-cn 走直连，手动规则翻为代理 |
 | geosite:meta | 分类条目 | 上游分类存在 |  |
