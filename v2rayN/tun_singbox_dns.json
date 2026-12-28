@@ -90,30 +90,7 @@
       "rule_set": [
         "geosite-cn",
         "geosite-tld-cn",
-        "geosite-apple-cn",
-        "geosite-ifast"
-      ],
-      "domain_suffix": [
-        "taobao.com",
-        "linuxdo.org",
-        "miuirom.org",
-        "nxonearth.com",
-        "bestcf.fxxk.dedyn.io",
-        "chaipip.com",
-        "lizhi.io",
-        "longbridgehk.com",
-        "chinaplay.store",
-        "letitfly.me",
-        "galaxymacau.com",
-        "lebo.top",
-        "client-download.steampowered.com",
-        "client-update.steampowered.com",
-        "dl.steam.ksyna.com",
-        "st.dl.pinyuncloud.com",
-        "steampipe.steamcontent.tnkjmec.com",
-        "cdn.mileweb.cs.steampowered.com.8686c.com",
-        "pdl.wow.battlenet.com.cn",
-        "steamcdn-a.akamaihd.net"
+        "geosite-apple-cn"
       ],
       "server": "local"
     }

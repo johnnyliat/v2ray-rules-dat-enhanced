@@ -417,6 +417,7 @@ def build_whitelist(direct: list[str], proxy: list[str],
         rules.append(rule("block", "手动拦截", domain=list(block)))
     rules += [
         rule("direct", "局域网域名直连", domain=["geosite:private"]),
+        rule("direct", "局域网IP直连", ip=["geoip:private"]),
         rule("direct", "手动直连", domain=list(direct)),
         rule("direct", "中国公共DNS直连", domain=list(CN_DNS_DOMAINS)),
         # 游戏下载与国内游戏直连（2026-12-28 li 拍板）：下载分类
@@ -467,13 +468,8 @@ def build_whitelist(direct: list[str], proxy: list[str],
              domain=["geosite:apple-cn"]),
         rule("proxy", "境外域名代理",
              domain=["geosite:geolocation-!cn"]),
-        rule("direct", "局域网IP直连", ip=["geoip:private"]),
         rule("direct", "中国公共DNS IP直连", ip=list(CN_DNS_IPS)),
         rule("direct", "国内IP直连（IPOnDemand：走到 IP 规则时才解析）", ip=["geoip:cn"]),
-        # 未知 UDP443 拦截：走到这里还没判定的 UDP443 只剩未知境外
-        # （国内域名与国内 IP 已在前面直连放行），拦下逼回 TCP，
-        # 再落到兜底代理。代理不走 UDP443。
-        rule("block", "未知UDP443拦截", port="443", network="udp"),
         rule("proxy", "其余全部代理", port="0-65535", network="tcp,udp"),
     ]
     return rules
@@ -520,6 +516,8 @@ def build_blacklist(block: list[str] | None = None) -> list[dict]:
         # 同名规则注释）：带域名名单的 block 规则会被 v2rayN
         # 翻译成 sing-box DNS NXDOMAIN 误杀境外域名。改成国内
         # 域名 UDP443 直连放行 + 无域名名单 UDP443 拦截。
+        rule("direct", "局域网IP直连", ip=["geoip:private"]),
+        rule("direct", "局域网域名直连", domain=["geosite:private"]),
         rule("direct", "国内域名UDP443直连", port="443", network="udp",
              domain=["geosite:cn", "geosite:tld-cn",
                      "geosite:apple-cn"]),
@@ -532,20 +530,6 @@ def build_blacklist(block: list[str] | None = None) -> list[dict]:
         # 旧规则下直连，页面能开、资源加载不出来。
         # geosite:category-ai-!cn 把全部境外 AI 域名一并代理。
         rule("proxy", "AI全部代理", domain=["geosite:category-ai-!cn"]),
-        rule("direct", "局域网IP直连", ip=["geoip:private"]),
-        rule("direct", "局域网域名直连", domain=["geosite:private"]),
-        # UDP443 选择性拦截（IP 侧）：境外公共 DNS IP 与六个 geoip
-        # 代理分类的 UDP443 拦下逼回 TCP，代理不走 UDP443；
-        # 其余 IP 的 QUIC 落到兜底直连。
-        rule("block", "境外IP UDP443拦截", port="443", network="udp",
-             ip=list(FOREIGN_DNS_IPS) + [
-                 "geoip:facebook",
-                 "geoip:fastly",
-                 "geoip:google",
-                 "geoip:netflix",
-                 "geoip:telegram",
-                 "geoip:twitter",
-             ]),
         rule("proxy", "境外公共DNS IP代理", ip=list(FOREIGN_DNS_IPS)),
         rule("proxy", "境外公共DNS域名代理", domain=list(FOREIGN_DNS_DOMAINS)),
         rule("proxy", "geoip IP代理", ip=[
@@ -712,8 +696,8 @@ def build_dns_singbox(direct: list[str], proxy: list[str],
             "server": "remote",
         },
         {
-            "rule_set": DNS_SINGBOX_DOMESTIC_RULE_SETS + direct_rulesets,
-            "domain_suffix": direct_domains,
+            # 手动直连已在游戏直连规则先行本地解析，此处不重复。
+            "rule_set": DNS_SINGBOX_DOMESTIC_RULE_SETS,
             "server": "local",
         },
     ]
@@ -843,8 +827,12 @@ def verify_dns(dns_v2ray: dict, dns_singbox: dict,
     if "geosite-google-cn" in domestic_rule.get("rule_set", []):
         raise ValueError(
             "dns_singbox_normal.json: 国内本地规则含 geosite-google-cn")
+    local_domains = set()
+    for r in rules:
+        if isinstance(r, dict) and r.get("server") == "local":
+            local_domains.update(r.get("domain_suffix", []))
     missing_sb = [d for d in direct_domains_sb
-                  if d not in domestic_rule.get("domain_suffix", [])]
+                  if d not in local_domains]
     if missing_sb:
         raise ValueError(
             "dns_singbox_normal.json: 国内本地规则缺手动直连域名 "
@@ -900,6 +888,24 @@ def verify(name: str, rules: list[dict], direct: list[str], proxy: list[str],
             raise ValueError(
                 f"{name}: block 规则 {r['remarks']} 带域名名单，"
                 "sing-box TUN 下会生成 DNS NXDOMAIN 误杀")
+    unconditional = [r["remarks"] for r in rules
+                     if r.get("outboundTag") == "block"
+                     and not r.get("domain") and not r.get("ip")
+                     and r.get("port") == "443"
+                     and r.get("network") == "udp"]
+    if len(unconditional) > 1:
+        raise ValueError(
+            f"{name}: 无条件 UDP443 拦截重复（死规则）: {unconditional}")
+    if unconditional:
+        block_idx = next(i for i, r in enumerate(rules)
+                         if r["remarks"] == unconditional[0])
+        for i, r in enumerate(rules):
+            if "geosite:private" in r.get("domain", []) \
+                    or "geoip:private" in r.get("ip", []):
+                if i > block_idx:
+                    raise ValueError(
+                        f"{name}: 局域网直连 {r['remarks']} 排在"
+                        "无条件 UDP443 拦截之后，内网 QUIC 被误拦")
     if block:
         order = [o for o in order if o != "手动拦截"]
     if name == "whitelist.json":
@@ -912,15 +918,16 @@ def verify(name: str, rules: list[dict], direct: list[str], proxy: list[str],
         if manual_proxy["domain"] != proxy:
             raise ValueError("whitelist.json: 手动代理与 custom-proxy.txt 不一致")
         expected = [
-            "广告拦截", "局域网域名直连", "手动直连", "中国公共DNS直连",
+            "广告拦截", "局域网域名直连", "局域网IP直连",
+            "手动直连", "中国公共DNS直连",
             "游戏下载与国内游戏直连",
             "国内域名UDP443直连", "境外UDP443拦截", "手动代理", "Google全部代理", "AI全部代理",
             "国外游戏代理",
             "国内域名直连", ".cn域名直连",
-            "Apple中国节点直连", "境外域名代理", "局域网IP直连",
+            "Apple中国节点直连", "境外域名代理",
             "中国公共DNS IP直连",
             "国内IP直连（IPOnDemand：走到 IP 规则时才解析）",
-            "未知UDP443拦截", "其余全部代理",
+            "其余全部代理",
         ]
         if order != expected:
             raise ValueError(f"whitelist.json: 规则顺序不对: {order}")
@@ -934,9 +941,9 @@ def verify(name: str, rules: list[dict], direct: list[str], proxy: list[str],
     elif name == "blacklist.json":
         expected = [
             "bittorrent直连", "广告拦截",
+            "局域网IP直连", "局域网域名直连",
             "国内域名UDP443直连", "境外UDP443拦截",
             "api.ip.sb代理", "Google全部代理", "AI全部代理",
-            "局域网IP直连", "局域网域名直连", "境外IP UDP443拦截",
             "境外公共DNS IP代理", "境外公共DNS域名代理", "geoip IP代理",
             "被墙域名代理", "其余全部直连",
         ]

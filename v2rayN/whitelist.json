@@ -18,6 +18,14 @@
   {
     "outboundTag": "direct",
     "enabled": true,
+    "remarks": "局域网IP直连",
+    "ip": [
+      "geoip:private"
+    ]
+  },
+  {
+    "outboundTag": "direct",
+    "enabled": true,
     "remarks": "手动直连",
     "domain": [
       "domain:taobao.com",
@@ -156,14 +164,6 @@
   {
     "outboundTag": "direct",
     "enabled": true,
-    "remarks": "局域网IP直连",
-    "ip": [
-      "geoip:private"
-    ]
-  },
-  {
-    "outboundTag": "direct",
-    "enabled": true,
     "remarks": "中国公共DNS IP直连",
     "ip": [
       "223.5.5.5",
@@ -210,13 +210,6 @@
     "ip": [
       "geoip:cn"
     ]
-  },
-  {
-    "outboundTag": "block",
-    "enabled": true,
-    "remarks": "未知UDP443拦截",
-    "port": "443",
-    "network": "udp"
   },
   {
     "outboundTag": "proxy",
