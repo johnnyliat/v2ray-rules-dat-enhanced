@@ -94,7 +94,8 @@ def collect_used_categories(repo: Path) -> tuple[set[str], set[str]]:
     """复用 verify_cores.collect_categories（构建内校验，见模块 docstring）。"""
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     from verify_cores import collect_categories
-    return collect_categories(repo)
+    geosite, geoip, _variants = collect_categories(repo)
+    return geosite, geoip
 
 
 def count_categories(repo: Path, geoip_dat: Path,
