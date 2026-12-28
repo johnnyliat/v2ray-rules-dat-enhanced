@@ -43,6 +43,84 @@
       ]
     },
     {
+      "address": "223.5.5.5",
+      "domains": [
+        "geosite:category-game-platforms-download",
+        "geosite:category-games-cn",
+        "geosite:category-games-!cn@cn",
+        "domain:taobao.com",
+        "domain:linuxdo.org",
+        "domain:miuirom.org",
+        "geosite:ifast",
+        "domain:nxonearth.com",
+        "domain:bestcf.fxxk.dedyn.io",
+        "domain:chaipip.com",
+        "domain:lizhi.io",
+        "domain:longbridgehk.com",
+        "domain:chinaplay.store",
+        "domain:letitfly.me",
+        "domain:galaxymacau.com",
+        "domain:lebo.top",
+        "domain:client-download.steampowered.com",
+        "domain:client-update.steampowered.com",
+        "domain:dl.steam.ksyna.com",
+        "domain:st.dl.pinyuncloud.com",
+        "domain:steampipe.steamcontent.tnkjmec.com",
+        "domain:cdn.mileweb.cs.steampowered.com.8686c.com",
+        "domain:pdl.wow.battlenet.com.cn",
+        "domain:steamcdn-a.akamaihd.net"
+      ],
+      "expectIPs": [
+        "geoip:cn"
+      ],
+      "skipFallback": true
+    },
+    {
+      "address": "119.29.29.29",
+      "domains": [
+        "geosite:category-game-platforms-download",
+        "geosite:category-games-cn",
+        "geosite:category-games-!cn@cn",
+        "domain:taobao.com",
+        "domain:linuxdo.org",
+        "domain:miuirom.org",
+        "geosite:ifast",
+        "domain:nxonearth.com",
+        "domain:bestcf.fxxk.dedyn.io",
+        "domain:chaipip.com",
+        "domain:lizhi.io",
+        "domain:longbridgehk.com",
+        "domain:chinaplay.store",
+        "domain:letitfly.me",
+        "domain:galaxymacau.com",
+        "domain:lebo.top",
+        "domain:client-download.steampowered.com",
+        "domain:client-update.steampowered.com",
+        "domain:dl.steam.ksyna.com",
+        "domain:st.dl.pinyuncloud.com",
+        "domain:steampipe.steamcontent.tnkjmec.com",
+        "domain:cdn.mileweb.cs.steampowered.com.8686c.com",
+        "domain:pdl.wow.battlenet.com.cn",
+        "domain:steamcdn-a.akamaihd.net"
+      ],
+      "expectIPs": [
+        "geoip:cn"
+      ],
+      "skipFallback": true
+    },
+    {
+      "address": "https://1.1.1.1/dns-query",
+      "domains": [
+        "geosite:category-games-!cn"
+      ]
+    },
+    {
+      "address": "https://dns.google/dns-query",
+      "domains": [
+        "geosite:category-games-!cn"
+      ]
+    },
+    {
       "address": "https://1.1.1.1/dns-query",
       "domains": [
         "geosite:geolocation-!cn"
@@ -78,7 +156,15 @@
         "domain:chinaplay.store",
         "domain:letitfly.me",
         "domain:galaxymacau.com",
-        "domain:lebo.top"
+        "domain:lebo.top",
+        "domain:client-download.steampowered.com",
+        "domain:client-update.steampowered.com",
+        "domain:dl.steam.ksyna.com",
+        "domain:st.dl.pinyuncloud.com",
+        "domain:steampipe.steamcontent.tnkjmec.com",
+        "domain:cdn.mileweb.cs.steampowered.com.8686c.com",
+        "domain:pdl.wow.battlenet.com.cn",
+        "domain:steamcdn-a.akamaihd.net"
       ],
       "expectIPs": [
         "geoip:cn"
@@ -103,7 +189,15 @@
         "domain:chinaplay.store",
         "domain:letitfly.me",
         "domain:galaxymacau.com",
-        "domain:lebo.top"
+        "domain:lebo.top",
+        "domain:client-download.steampowered.com",
+        "domain:client-update.steampowered.com",
+        "domain:dl.steam.ksyna.com",
+        "domain:st.dl.pinyuncloud.com",
+        "domain:steampipe.steamcontent.tnkjmec.com",
+        "domain:cdn.mileweb.cs.steampowered.com.8686c.com",
+        "domain:pdl.wow.battlenet.com.cn",
+        "domain:steamcdn-a.akamaihd.net"
       ],
       "expectIPs": [
         "geoip:cn"

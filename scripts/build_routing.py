@@ -20,14 +20,31 @@ tun_singbox_dns.json），手动直连/代理域名同步进 DNS 分流：手动
   本来就能直接判定。IP 规则后移不影响 IP 直访（域名规则全跳过），
   解析到私有 IP 的内网域名会在 geoip:private 那条命中直连。
   1 广告拦截 -> 2 局域网域名直连 -> 3 手动直连
-  -> 4 中国公共 DNS 域名直连 -> 5 境外 UDP443 拦截
-  -> 6 手动代理 -> 7 Google 全部代理 -> 8 AI 全部代理
-  -> 9 国内域名直连 -> 10 .cn 直连
-  -> 11 Apple 中国节点直连 -> 12 境外域名代理 -> 13 局域网 IP 直连
-  -> 14 中国公共 DNS IP 直连 -> 15 国内 IP 直连
-  （IPOnDemand：走到 IP 规则时才解析）
-  -> 16 未知 UDP443 拦截 -> 17 其余全部代理
-  （手动拦截非空时插在广告拦截之后，共 18 条。）
+  -> 4 中国公共 DNS 域名直连 -> 5 游戏下载与国内游戏直连
+  -> 6 境外 UDP443 拦截 -> 7 手动代理 -> 8 Google 全部代理
+  -> 9 AI 全部代理 -> 10 国外游戏代理 -> 11 国内域名直连
+  -> 12 .cn 直连 -> 13 Apple 中国节点直连 -> 14 境外域名代理
+  -> 15 局域网 IP 直连 -> 16 中国公共 DNS IP 直连
+  -> 17 国内 IP 直连（IPOnDemand：走到 IP 规则时才解析）
+  -> 18 未知 UDP443 拦截 -> 19 其余全部代理
+  （手动拦截非空时插在广告拦截之后，共 20 条。）
+
+  注意：游戏分流（2026-12-28 li 拍板）分三层——游戏下载与
+  国内游戏直连（geosite:category-game-platforms-download +
+  geosite:category-games-cn + geosite:category-games-!cn@cn，
+  排在境外 UDP443 拦截之前，下载与国内游戏 QUIC 直连放行）、
+  国外游戏代理（geosite:category-games-!cn，排在 geosite:cn
+  之前）。两个关键点：①下载必须先于国外游戏代理命中，下载
+  CDN 域名同时也在 category-games-!cn 里（如
+  download.epicgames.com、cache*.steamcontent.com），顺序反了
+  几十 GB 下载就全走代理烧流量；②category-games-!cn 里有
+  37 条 @cn 条目（csgo.com.cn、bluearchive-cn.com、Steam
+  中国下载节点等国外游戏的中国端点，2026-12-28 解析
+  geosite.dat 核实），不先用 @cn 过滤直连，国服会被误判
+  代理。DNS 同理：游戏直连分类走国内 DNS 且排在国外游戏
+  远程 DNS 之前，否则下载 CDN 被远程解析到境外节点、直连
+  下载反而变慢。游戏本体连服务器多为 IP 直连、不走域名，
+  这套规则管商店/登录/更新/下载，管不了游戏内延迟。
 
   注意：UDP443 只拦要走代理的，直连的放行（2026-12-14 li 拍板）。
   旧设计是第 2 条全拒 UDP443（与 v2rayN 官方默认一致），本意是防
@@ -400,6 +417,15 @@ def build_whitelist(direct: list[str], proxy: list[str],
         rule("direct", "局域网域名直连", domain=["geosite:private"]),
         rule("direct", "手动直连", domain=list(direct)),
         rule("direct", "中国公共DNS直连", domain=list(CN_DNS_DOMAINS)),
+        # 游戏下载与国内游戏直连（2026-12-28 li 拍板）：下载分类
+        # 必须排在国外游戏代理之前（下载域名同时也在
+        # category-games-!cn 里）；@cn 是国外游戏的中国端点
+        # （csgo.com.cn 等 37 条），先直连防误判代理；排在境外
+        # UDP443 拦截之前，下载与国内游戏 QUIC 直连放行。
+        rule("direct", "游戏下载与国内游戏直连",
+             domain=["geosite:category-game-platforms-download",
+                     "geosite:category-games-cn",
+                     "geosite:category-games-!cn@cn"]),
         # UDP443 选择性拦截（2026-12-14 li 拍板）：只拦要走代理的，
         # 直连的放行。这一条拦已知境外域名（手动代理、Google、AI、
         # geolocation-!cn）的 UDP443，逼 QUIC 回落 TCP 走代理；
@@ -412,6 +438,7 @@ def build_whitelist(direct: list[str], proxy: list[str],
         rule("block", "境外UDP443拦截", port="443", network="udp",
              domain=list(proxy) + ["geosite:google",
                                    "geosite:category-ai-!cn",
+                                   "geosite:category-games-!cn",
                                    "geosite:geolocation-!cn"]),
         rule("proxy", "手动代理", domain=list(proxy)),
         # Google 全部代理必须排在 geosite:cn 之前：geosite:cn 里
@@ -425,6 +452,11 @@ def build_whitelist(direct: list[str], proxy: list[str],
         # 中国 AI 国际版域名现就在 cn 里，靠这条翻代理（li 已批准）。
         # 国内 AI 不在该分类里，继续直连。见模块 docstring。
         rule("proxy", "AI全部代理", domain=["geosite:category-ai-!cn"]),
+        # 国外游戏代理排在 geosite:cn 之前：hoyoverse.com 等
+        # 国外游戏域名同时也在 cn 里，放 cn 后面会被截胡直连；
+        # 其中国端点已由前面的 @cn 直连规则先行放行。
+        rule("proxy", "国外游戏代理",
+             domain=["geosite:category-games-!cn"]),
         rule("direct", "国内域名直连", domain=["geosite:cn"]),
         rule("direct", ".cn域名直连", domain=["geosite:tld-cn"]),
         # 只有 Apple 中国节点直连：google-cn 已拿掉，Google 全部
@@ -568,6 +600,25 @@ def build_dns_v2ray(direct: list[str], proxy: list[str],
         servers.append({"address": addr,
                         "domains": ["geosite:google",
                                     "geosite:category-ai-!cn"]})
+    # 2.5 游戏下载与国内游戏走国内 DNS，必须排在国外游戏远程
+    # DNS 之前：下载 CDN 域名同时也在 category-games-!cn 里，
+    # 被远程解析会拿到境外 CDN 节点、直连下载反而变慢；手动
+    # 直连的游戏下载域名（client-download.steampowered.com 等）
+    # 同理，一并在此先行国内解析。
+    for addr in DNS_XRAY_DOMESTIC_ADDRS:
+        servers.append({
+            "address": addr,
+            "domains": ["geosite:category-game-platforms-download",
+                        "geosite:category-games-cn",
+                        "geosite:category-games-!cn@cn"] + list(direct),
+            "expectIPs": ["geoip:cn"],
+            "skipFallback": True,
+        })
+    # 2.6 国外游戏走远程 DNS（与路由国外游戏代理一致，排在
+    # 国内规则之前防 cn 截胡）。
+    for addr in DNS_XRAY_REMOTE:
+        servers.append({"address": addr,
+                        "domains": ["geosite:category-games-!cn"]})
     # 3. 境外域名走远程 DNS（原有）。
     for addr in DNS_XRAY_REMOTE:
         servers.append({
@@ -646,6 +697,20 @@ def build_dns_singbox(direct: list[str], proxy: list[str],
             "server": "remote",
         },
         {
+            # 游戏下载与国内游戏本地解析，排在国外游戏远程之前
+            # （理由同 Xray DNS）；手动直连域名一并在此先行。
+            "rule_set": ["geosite-category-game-platforms-download",
+                         "geosite-category-games-cn",
+                         "geosite-category-games-!cn@cn"]
+                        + direct_rulesets,
+            "domain_suffix": direct_domains,
+            "server": "local",
+        },
+        {
+            "rule_set": ["geosite-category-games-!cn"],
+            "server": "remote",
+        },
+        {
             "rule_set": DNS_SINGBOX_DOMESTIC_RULE_SETS + direct_rulesets,
             "domain_suffix": direct_domains,
             "server": "local",
@@ -713,7 +778,8 @@ def verify_dns(dns_v2ray: dict, dns_singbox: dict,
                     f"{sorted(overlap)}")
     # Google 与 AI 远程规则必须在国内规则之前，且国内规则里不能有
     # geosite:google-cn（Google 与 AI 全走代理，DNS 也走远程）。
-    for cat in ("geosite:google", "geosite:category-ai-!cn"):
+    for cat in ("geosite:google", "geosite:category-ai-!cn",
+                "geosite:category-games-!cn"):
         cat_idx = next(
             (i for i, s in enumerate(servers)
              if isinstance(s, dict) and cat in s.get("domains", [])),
@@ -759,7 +825,8 @@ def verify_dns(dns_v2ray: dict, dns_singbox: dict,
             "dns_singbox_normal.json: 手动代理规则不在国内本地规则之前")
     # Google 与 AI 远程规则必须在国内本地规则之前，且国内本地
     # 规则的 rule_set 里不能有 geosite-google-cn。
-    for stem in ("geosite-google", "geosite-category-ai-!cn"):
+    for stem in ("geosite-google", "geosite-category-ai-!cn",
+                 "geosite-category-games-!cn"):
         stem_idx = next(
             (i for i, r in enumerate(rules)
              if isinstance(r, dict)
@@ -836,7 +903,9 @@ def verify(name: str, rules: list[dict], direct: list[str], proxy: list[str],
             raise ValueError("whitelist.json: 手动代理与 custom-proxy.txt 不一致")
         expected = [
             "广告拦截", "局域网域名直连", "手动直连", "中国公共DNS直连",
+            "游戏下载与国内游戏直连",
             "境外UDP443拦截", "手动代理", "Google全部代理", "AI全部代理",
+            "国外游戏代理",
             "国内域名直连", ".cn域名直连",
             "Apple中国节点直连", "境外域名代理", "局域网IP直连",
             "中国公共DNS IP直连",

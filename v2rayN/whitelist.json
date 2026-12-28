@@ -32,7 +32,15 @@
       "domain:chinaplay.store",
       "domain:letitfly.me",
       "domain:galaxymacau.com",
-      "domain:lebo.top"
+      "domain:lebo.top",
+      "domain:client-download.steampowered.com",
+      "domain:client-update.steampowered.com",
+      "domain:dl.steam.ksyna.com",
+      "domain:st.dl.pinyuncloud.com",
+      "domain:steampipe.steamcontent.tnkjmec.com",
+      "domain:cdn.mileweb.cs.steampowered.com.8686c.com",
+      "domain:pdl.wow.battlenet.com.cn",
+      "domain:steamcdn-a.akamaihd.net"
     ]
   },
   {
@@ -45,6 +53,16 @@
       "domain:dot.pub",
       "domain:360.cn",
       "domain:onedns.net"
+    ]
+  },
+  {
+    "outboundTag": "direct",
+    "enabled": true,
+    "remarks": "游戏下载与国内游戏直连",
+    "domain": [
+      "geosite:category-game-platforms-download",
+      "geosite:category-games-cn",
+      "geosite:category-games-!cn@cn"
     ]
   },
   {
@@ -62,6 +80,7 @@
       "domain:nn.ci",
       "geosite:google",
       "geosite:category-ai-!cn",
+      "geosite:category-games-!cn",
       "geosite:geolocation-!cn"
     ]
   },
@@ -92,6 +111,14 @@
     "remarks": "AI全部代理",
     "domain": [
       "geosite:category-ai-!cn"
+    ]
+  },
+  {
+    "outboundTag": "proxy",
+    "enabled": true,
+    "remarks": "国外游戏代理",
+    "domain": [
+      "geosite:category-games-!cn"
     ]
   },
   {

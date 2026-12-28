@@ -49,3 +49,16 @@ domain:letitfly.me
 domain:galaxymacau.com
 # v2fly-geolocation-cn 缺口采纳（2026-12-09）
 domain:lebo.top
+
+# 游戏下载直连补充（2026-12-28 采纳外部名单中上游
+# category-game-platforms-download 未收录的真下载域名；
+# 商店/登录域名不在此列，仍走代理。epicgames.com 整域、
+# helpshift.com、paragon.com 等过宽/无关条目未采纳）
+domain:client-download.steampowered.com
+domain:client-update.steampowered.com
+domain:dl.steam.ksyna.com
+domain:st.dl.pinyuncloud.com
+domain:steampipe.steamcontent.tnkjmec.com
+domain:cdn.mileweb.cs.steampowered.com.8686c.com
+domain:pdl.wow.battlenet.com.cn
+domain:steamcdn-a.akamaihd.net

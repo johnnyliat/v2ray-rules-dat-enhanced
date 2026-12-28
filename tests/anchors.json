@@ -220,6 +220,42 @@
       "kind": "udp443",
       "routing": "global",
       "note": "全局代理 UDP443 锚点：全局代理已加阻断 UDP443，QUIC 应被拦下回落 TCP 走代理（局域网 QUIC 仍直连放行）"
+    },
+    {
+      "domain": "store.steampowered.com",
+      "expect": "proxy",
+      "note": "国外游戏代理锚点：steampowered.com 在 geosite:category-games-!cn 里（2026-12-28 解析 geosite.dat 核实，该分类 907 条），Steam 商店应走代理"
+    },
+    {
+      "domain": "download.epicgames.com",
+      "expect": "direct",
+      "note": "游戏下载直连锚点：download.epicgames.com 是 geosite:category-game-platforms-download 的 Full 条目，同时也在 category-games-!cn 里（epicgames.com 后缀）；下载直连规则排在国外游戏代理之前，应直连不烧代理流量"
+    },
+    {
+      "domain": "csgo.com.cn",
+      "expect": "direct",
+      "note": "国外游戏中国端点锚点：csgo.com.cn 在 category-games-!cn 里带 @cn 属性（该分类 37 条 @cn 之一，2026-12-28 解析 geosite.dat 核实）；@cn 直连规则应先行放行，国服不被误判代理"
+    },
+    {
+      "domain": "mihoyo.com",
+      "expect": "direct",
+      "note": "国内游戏直连锚点：mihoyo.com 在 geosite:category-games-cn 里（2026-12-28 解析 geosite.dat 核实，该分类 313 条），应直连"
+    },
+    {
+      "domain": "genshin.hoyoverse.com",
+      "expect": "proxy",
+      "note": "国外游戏翻转证明锚点：hoyoverse.com 同时在 geosite:cn 与 category-games-!cn 里（2026-12-28 解析 geosite.dat 核实）；国外游戏代理排在 geosite:cn 之前，国际服应走代理"
+    },
+    {
+      "domain": "client-download.steampowered.com",
+      "expect": "direct",
+      "note": "手动直连游戏下载锚点：custom-direct.txt 采纳条目（上游下载分类未收录），虽在 steampowered.com 后缀下，手动直连排在国外游戏代理之前，应直连"
+    },
+    {
+      "domain": "store.steampowered.com",
+      "expect": "block",
+      "kind": "udp443",
+      "note": "UDP443 选择性拦截锚点：steampowered.com 在 geosite:category-games-!cn 里，境外 UDP443 拦截应拦下、逼 QUIC 回落 TCP 走代理"
     }
   ]
 }
