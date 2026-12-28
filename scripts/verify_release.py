@@ -588,8 +588,11 @@ def main() -> int:
             print(f"使用分类: geosite {len(geosite_used)} 个，"
                   f"geoip {len(geoip_used)} 个")
             for name in sorted(geosite_used):
+                # @cn 等属性变体（如 category-games-!cn@cn）不是 dat
+                # 里的分类名，查 dat 时只查基底分类；SRS 文件名检查
+                # 在下面仍用完整词干，变体文件照样被核到。
                 check(f"路由引用的 geosite:{name} 在 dat 里存在",
-                      name in geosite)
+                      name.split("@")[0] in geosite)
             for name in sorted(geoip_used):
                 check(f"路由引用的 geoip:{name} 在 dat 里存在",
                       name in geoip)

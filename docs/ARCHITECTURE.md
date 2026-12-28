@@ -29,7 +29,7 @@
 
 仓库里的一切按官方 v2rayN 的要求来：
 
-- **template.json**：结构是 `routingItems`（每项含 `remarks`、`url`、`domainStrategy`、`finalOutboundTag`）+ 顶层 `version`。`domainStrategy4Singbox` 字段故意不填，原因见 `scripts/build_routing.py` 注释：sing-box 的合法 domain strategy 只有 prefer_ipv4 / prefer_ipv6 / ipv4_only / ipv6_only，Xray 风格的 "AsIs" / "IPOnDemand" 会让 v2rayN 生成的 resolve 规则带非法 strategy、sing-box 启动即 FATAL（2026-12-09 Linux 7.25.6 实测）；留空则 v2rayN 生成裸 resolve 规则，IPOnDemand 预解析照常工作。版本前缀规则：v2rayN 导入路由模板时，同版本前缀已存在就直接跳过，只有高级导入才强制重导；导入后 Url 被清空；再导是追加不是覆盖。所以路由规则一改，版本号必须跟着升，否则客户端收不到改动；`scripts/build_routing.py` 在构建时按生成内容自动判断升版（内容变了数字加一，不变不升，当前 Pro-v8）。
+- **template.json**：结构是 `routingItems`（每项含 `remarks`、`url`、`domainStrategy`、`finalOutboundTag`）+ 顶层 `version`。`domainStrategy4Singbox` 字段故意不填，原因见 `scripts/build_routing.py` 注释：sing-box 的合法 domain strategy 只有 prefer_ipv4 / prefer_ipv6 / ipv4_only / ipv6_only，Xray 风格的 "AsIs" / "IPOnDemand" 会让 v2rayN 生成的 resolve 规则带非法 strategy、sing-box 启动即 FATAL（2026-12-09 Linux 7.25.6 实测）；留空则 v2rayN 生成裸 resolve 规则，IPOnDemand 预解析照常工作。版本前缀规则：v2rayN 一键导入路由模板时按「{version}-{remarks}」追加新条目，同版本也不会跳过、不会覆盖旧条目，导入后 Url 被清空；所以升版后要手动删掉旧版条目。路由规则一改版本号必须跟着升，用户才能分清新旧；`scripts/build_routing.py` 在构建时按生成内容自动判断升版（内容变了数字加一，不变不升，当前 Pro-v8）。
 - **路由 JSON**：字段与语义按 v2rayN / Xray 的路由规则来：`outboundTag`、`domain`、`ip`、`port`、`network`；首条命中即执行；域名规则在前、IP 规则在后（域名没判完之前不解析 IP）。
 - **SRS 地址格式**：`rule-set-{0}/{1}.srs`（`{0}` 是 geoip/geosite，`{1}` 是分类词干，如 `geoip-cn`、`geosite-cn`），从 `release` 分支取。
 - **Geo 地址格式**：`releases/latest/download/{0}.dat`（`{0}` 是 geoip/geosite），从最新 Release 取。
