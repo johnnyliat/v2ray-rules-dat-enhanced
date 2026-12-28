@@ -16,26 +16,23 @@
     ]
   },
   {
+    "outboundTag": "direct",
+    "enabled": true,
+    "remarks": "国内域名UDP443直连",
+    "port": "443",
+    "network": "udp",
+    "domain": [
+      "geosite:cn",
+      "geosite:tld-cn",
+      "geosite:apple-cn"
+    ]
+  },
+  {
     "outboundTag": "block",
     "enabled": true,
     "remarks": "境外UDP443拦截",
     "port": "443",
-    "network": "udp",
-    "domain": [
-      "api.ip.sb",
-      "geosite:google",
-      "geosite:category-ai-!cn",
-      "geosite:gfw",
-      "geosite:greatfire",
-      "domain:cloudflare-dns.com",
-      "domain:one.one.one.one",
-      "domain:dns.google",
-      "domain:adguard-dns.com",
-      "domain:opendns.com",
-      "domain:umbrella.com",
-      "domain:quad9.net",
-      "domain:yandex.net"
-    ]
+    "network": "udp"
   },
   {
     "outboundTag": "proxy",

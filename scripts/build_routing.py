@@ -21,13 +21,14 @@ tun_singbox_dns.json），手动直连/代理域名同步进 DNS 分流：手动
   解析到私有 IP 的内网域名会在 geoip:private 那条命中直连。
   1 广告拦截 -> 2 局域网域名直连 -> 3 手动直连
   -> 4 中国公共 DNS 域名直连 -> 5 游戏下载与国内游戏直连
-  -> 6 境外 UDP443 拦截 -> 7 手动代理 -> 8 Google 全部代理
-  -> 9 AI 全部代理 -> 10 国外游戏代理 -> 11 国内域名直连
-  -> 12 .cn 直连 -> 13 Apple 中国节点直连 -> 14 境外域名代理
-  -> 15 局域网 IP 直连 -> 16 中国公共 DNS IP 直连
-  -> 17 国内 IP 直连（IPOnDemand：走到 IP 规则时才解析）
-  -> 18 未知 UDP443 拦截 -> 19 其余全部代理
-  （手动拦截非空时插在广告拦截之后，共 20 条。）
+  -> 6 国内域名 UDP443 直连 -> 7 境外 UDP443 拦截
+  -> 8 手动代理 -> 9 Google 全部代理 -> 10 AI 全部代理
+  -> 11 国外游戏代理 -> 12 国内域名直连 -> 13 .cn 直连
+  -> 14 Apple 中国节点直连 -> 15 境外域名代理
+  -> 16 局域网 IP 直连 -> 17 中国公共 DNS IP 直连
+  -> 18 国内 IP 直连（IPOnDemand：走到 IP 规则时才解析）
+  -> 19 未知 UDP443 拦截 -> 20 其余全部代理
+  （手动拦截非空时插在广告拦截之后，共 21 条。）
 
   注意：游戏分流（2026-12-28 li 拍板）分三层——游戏下载与
   国内游戏直连（geosite:category-game-platforms-download +
@@ -51,15 +52,16 @@ tun_singbox_dns.json），手动直连/代理域名同步进 DNS 分流：手动
   境外 QUIC 走代理不可靠、逼它回落 TCP；但对国内流量是纯副作用：
   咸鱼（goofish.com）等阿里系网站大量用 QUIC，TUN 模式下 QUIC 包
   被直接丢掉，浏览器要等一轮超时才回落 TCP，首次加载明显变慢。
-  新设计拆成两条选择性拦截：第 5 条拦已知境外域名（手动代理、
-  Google、AI、geolocation-!cn）的 UDP443，第 16 条拦走到 IP 规则
-  之后仍未判定的未知境外 UDP443；国内域名（geosite:cn / tld-cn /
-  apple-cn）与未知域名解析出国内 IP（geoip:cn）的 QUIC 全部直连
-  放行。原则：直连可以走 UDP、代理不走 UDP443。已知代价：240 个
-  同时在 geolocation-!cn 与 geosite:cn 的域名（多为 Google 广告
-  统计类，少数如 alicloud.com，2026-12-14 解析 geosite.dat 核实）
-  TCP 仍按 geosite:cn 直连、仅 QUIC 被第 5 条拦下回落 TCP，
-  影响很小。
+  2026-12-28 形式修正：原选择性拦截是带域名名单的 block 规则，
+  v2rayN 翻译 sing-box 配置时把 block 域名规则生成 DNS
+  NXDOMAIN 拦截、丢掉 UDP/端口条件，sing-box TUN（旧版 TUN
+  保护默认开）下全部境外域名解析被杀、国内正常（li 真机日志
+  实锤）。现改成国内域名 UDP443 直连放行 + 无域名名单 UDP443
+  拦截，block 规则不带域名不生成 DNS 误杀。原则不变：直连
+  可以走 UDP、代理不走 UDP443。已知代价：同时在 geosite:cn
+  与境外分类的域名 QUIC 直连放行（TCP 仍按原判定）、未知域名
+  QUIC 拦下回落 TCP。凡 block 规则带域名名单必须警惕此翻译
+  行为，广告拦截的 NXDOMAIN 是预期效果、其余不得带域名。
 
   注意：AI 全部代理（geosite:category-ai-!cn，238 个域名：
   ChatGPT、Claude、Codex、Gemini、Grok、Perplexity、Copilot、
@@ -426,20 +428,20 @@ def build_whitelist(direct: list[str], proxy: list[str],
              domain=["geosite:category-game-platforms-download",
                      "geosite:category-games-cn",
                      "geosite:category-games-!cn@cn"]),
-        # UDP443 选择性拦截（2026-12-14 li 拍板）：只拦要走代理的，
-        # 直连的放行。这一条拦已知境外域名（手动代理、Google、AI、
-        # geolocation-!cn）的 UDP443，逼 QUIC 回落 TCP 走代理；
-        # 国内域名与未知域名国内 IP 的 QUIC 在后面的直连规则放行
-        # （咸鱼 goofish.com 这类国内 QUIC 不再被全拒误伤）。
-        # 手动代理条目原样并入（含 geosite:meta / geosite:binance），
-        # 保证手动代理域名也不走 UDP443。240 个同时在
-        # geolocation-!cn 与 geosite:cn 的域名 TCP 仍直连、仅 QUIC
-        # 回落，已知代价，见模块 docstring。
-        rule("block", "境外UDP443拦截", port="443", network="udp",
-             domain=list(proxy) + ["geosite:google",
-                                   "geosite:category-ai-!cn",
-                                   "geosite:category-games-!cn",
-                                   "geosite:geolocation-!cn"]),
+        # UDP443 选择性拦截（2026-12-14 li 拍板，2026-12-28 改
+        # 形式）：只拦要走代理的，直连的放行。原形式是带域名名单
+        # 的 block 规则，v2rayN 翻译 sing-box 配置时把 block 域名
+        # 规则生成 DNS NXDOMAIN 拦截、丢掉 UDP/端口条件，sing-box
+        # TUN（旧版 TUN 保护默认开）下全部境外域名解析被杀
+        # （2026-12-28 li 真机日志实锤）。改成两条：先国内域名
+        # UDP443 直连放行，再无域名名单的 UDP443 拦截——block
+        # 规则不带域名就不会生成 DNS 误杀。已知代价：同时在
+        # geosite:cn 与境外分类的域名（如 google-cn）QUIC 直连
+        # 放行、TCP 仍走代理；未知域名 QUIC 在此拦下回落 TCP。
+        rule("direct", "国内域名UDP443直连", port="443", network="udp",
+             domain=["geosite:cn", "geosite:tld-cn",
+                     "geosite:apple-cn"]),
+        rule("block", "境外UDP443拦截", port="443", network="udp"),
         rule("proxy", "手动代理", domain=list(proxy)),
         # Google 全部代理必须排在 geosite:cn 之前：geosite:cn 里
         # 本身就有 Google 域名（112 条 google-cn 里 109 条同时也是
@@ -514,15 +516,14 @@ def build_blacklist(block: list[str] | None = None) -> list[dict]:
     if block:
         rules.append(rule("block", "手动拦截", domain=list(block)))
     rules += [
-        # UDP443 选择性拦截（域名侧）：只拦要走代理的域名
-        # （api.ip.sb、Google、AI、被墙域名、境外公共 DNS 域名），
-        # 国内与未知域名的 QUIC 落到兜底直连放行——黑名单大部分
-        # 流量直连，全拒 UDP443 对国内 QUIC 的误伤最大。
-        rule("block", "境外UDP443拦截", port="443", network="udp",
-             domain=["api.ip.sb", "geosite:google",
-                     "geosite:category-ai-!cn",
-                     "geosite:gfw", "geosite:greatfire"]
-             + list(FOREIGN_DNS_DOMAINS)),
+        # UDP443 选择性拦截（2026-12-28 改形式，理由见白名单
+        # 同名规则注释）：带域名名单的 block 规则会被 v2rayN
+        # 翻译成 sing-box DNS NXDOMAIN 误杀境外域名。改成国内
+        # 域名 UDP443 直连放行 + 无域名名单 UDP443 拦截。
+        rule("direct", "国内域名UDP443直连", port="443", network="udp",
+             domain=["geosite:cn", "geosite:tld-cn",
+                     "geosite:apple-cn"]),
+        rule("block", "境外UDP443拦截", port="443", network="udp"),
         rule("proxy", "api.ip.sb代理", domain=["api.ip.sb"]),
         rule("proxy", "Google全部代理", domain=["geosite:google"]),
         # AI 全部代理（2026-12-14 新增）：修 ChatGPT 资源域名缺口。
@@ -890,6 +891,15 @@ def verify(name: str, rules: list[dict], direct: list[str], proxy: list[str],
     elif block_rules:
         raise ValueError(f"{name}: custom-block.txt 为空却有手动拦截规则")
     order = [r["remarks"] for r in rules]
+    # block 规则带域名名单会被 v2rayN 翻译成 sing-box DNS
+    # NXDOMAIN 拦截（丢 UDP/端口条件），只有广告/手动拦截
+    # 是预期效果，其余 block 规则禁止带域名（2026-12-28 实锤）。
+    for r in rules:
+        if r.get("outboundTag") == "block" and r.get("domain") \
+                and r["remarks"] not in ("广告拦截", "手动拦截"):
+            raise ValueError(
+                f"{name}: block 规则 {r['remarks']} 带域名名单，"
+                "sing-box TUN 下会生成 DNS NXDOMAIN 误杀")
     if block:
         order = [o for o in order if o != "手动拦截"]
     if name == "whitelist.json":
@@ -904,7 +914,7 @@ def verify(name: str, rules: list[dict], direct: list[str], proxy: list[str],
         expected = [
             "广告拦截", "局域网域名直连", "手动直连", "中国公共DNS直连",
             "游戏下载与国内游戏直连",
-            "境外UDP443拦截", "手动代理", "Google全部代理", "AI全部代理",
+            "国内域名UDP443直连", "境外UDP443拦截", "手动代理", "Google全部代理", "AI全部代理",
             "国外游戏代理",
             "国内域名直连", ".cn域名直连",
             "Apple中国节点直连", "境外域名代理", "局域网IP直连",
@@ -923,7 +933,8 @@ def verify(name: str, rules: list[dict], direct: list[str], proxy: list[str],
             raise ValueError(f"global.json: 规则顺序不对: {order}")
     elif name == "blacklist.json":
         expected = [
-            "bittorrent直连", "广告拦截", "境外UDP443拦截",
+            "bittorrent直连", "广告拦截",
+            "国内域名UDP443直连", "境外UDP443拦截",
             "api.ip.sb代理", "Google全部代理", "AI全部代理",
             "局域网IP直连", "局域网域名直连", "境外IP UDP443拦截",
             "境外公共DNS IP代理", "境外公共DNS域名代理", "geoip IP代理",

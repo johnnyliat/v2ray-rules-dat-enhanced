@@ -66,23 +66,23 @@
     ]
   },
   {
+    "outboundTag": "direct",
+    "enabled": true,
+    "remarks": "国内域名UDP443直连",
+    "port": "443",
+    "network": "udp",
+    "domain": [
+      "geosite:cn",
+      "geosite:tld-cn",
+      "geosite:apple-cn"
+    ]
+  },
+  {
     "outboundTag": "block",
     "enabled": true,
     "remarks": "境外UDP443拦截",
     "port": "443",
-    "network": "udp",
-    "domain": [
-      "domain:skk.moe",
-      "domain:ip.cn",
-      "geosite:meta",
-      "geosite:binance",
-      "domain:chatnode.nf.video",
-      "domain:nn.ci",
-      "geosite:google",
-      "geosite:category-ai-!cn",
-      "geosite:category-games-!cn",
-      "geosite:geolocation-!cn"
-    ]
+    "network": "udp"
   },
   {
     "outboundTag": "proxy",
