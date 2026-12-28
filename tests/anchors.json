@@ -258,10 +258,10 @@
       "note": "UDP443 选择性拦截锚点：steampowered.com 在 geosite:category-games-!cn 里，境外 UDP443 拦截应拦下、逼 QUIC 回落 TCP 走代理"
     },
     {
-      "domain": "fonts.gstatic.com",
+      "domain": "kimi.ai",
       "expect": "direct",
       "kind": "udp443",
-      "note": "重叠域名 UDP443 已知取舍锚点：fonts.gstatic.com 同时在 geosite:cn 与 geosite:google 里，TCP 走代理、QUIC 按国内域名 UDP443 直连放行（2026-12-28 定版取舍，防代理走 UDP443）"
+      "note": "重叠域名 UDP443 已知取舍锚点：kimi.ai 同时在 geosite:cn 与 geosite:category-ai-!cn 里，TCP 走代理、QUIC 按国内域名 UDP443 直连放行（2026-12-28 定版取舍，防代理走 UDP443）"
     },
     {
       "domain": "example.org",
