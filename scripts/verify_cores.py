@@ -95,15 +95,25 @@ def load_json(path: Path):
         raise ValueError(f"读 {path} 失败: {exc}") from exc
 
 
-def collect_categories(repo: Path) -> tuple[set[str], set[str]]:
-    """返回 (geosite 分类名, geoip 分类名)，名字不含 geosite:/geoip: 前缀。"""
+def collect_categories(repo: Path) -> tuple[set[str], set[str], set[str]]:
+    """返回 (geosite 分类名, geoip 分类名, @属性变体 SRS 词干)。
+
+    分类名不含 geosite:/geoip: 前缀且去 @属性后缀（dat 里只有
+    基底分类）；变体词干（如 geosite-category-games-!cn@cn）
+    单独收集，check_srs 要逐个核对变体文件存在，sing-box 测试
+    配置也按变体词干引用，不能用基底代替（基底含全部条目，
+    @cn 直连会被放大成整类直连，测不出真实判定）。"""
     geosite: set[str] = set()
     geoip: set[str] = set()
+    variants: set[str] = set()
     v2rayn = repo / "v2rayN"
 
     def add_domain_entry(entry: str) -> None:
         if entry.startswith("geosite:"):
-            geosite.add(entry[len("geosite:"):].split("@")[0])
+            name = entry[len("geosite:"):]
+            geosite.add(name.split("@")[0])
+            if "@" in name:
+                variants.add(f"geosite-{name}")
         # domain: / regex: / keyword: 等不是分类，跳过
 
     def add_ip_entry(entry: str) -> None:
@@ -140,6 +150,7 @@ def collect_categories(repo: Path) -> tuple[set[str], set[str]]:
         for rule in dns_sb.get("rules", []):
             for stem in rule.get("rule_set", []):
                 srs_stems.add(stem)
+    variants.update(stem for stem in srs_stems if "@" in stem)
     for stem in srs_stems:
         if stem.startswith("geosite-"):
             # @属性变体（如 geosite-category-games-!cn@cn）的基底
@@ -152,10 +163,11 @@ def collect_categories(repo: Path) -> tuple[set[str], set[str]]:
 
     if not geosite and not geoip:
         raise ValueError("一个分类都没收集到，收集逻辑可能已失效")
-    return geosite, geoip
+    return geosite, geoip, variants
 
 
-def check_srs(repo: Path, srs_dir: Path, geosite: set[str], geoip: set[str]) -> dict[str, Path]:
+def check_srs(repo: Path, srs_dir: Path, geosite: set[str], geoip: set[str],
+              variants: set[str] | None = None) -> dict[str, Path]:
     """核对每个分类的 .srs 存在且魔数正确；返回 {词干: 绝对路径}。"""
     stems: dict[str, Path] = {}
     checked = 0
@@ -163,6 +175,9 @@ def check_srs(repo: Path, srs_dir: Path, geosite: set[str], geoip: set[str]) -> 
         stems[f"geosite-{name}"] = srs_dir / "rule-set-geosite" / f"geosite-{name}.srs"
     for name in sorted(geoip):
         stems[f"geoip-{name}"] = srs_dir / "rule-set-geoip" / f"geoip-{name}.srs"
+    for stem in sorted(variants or set()):
+        kind = "geosite" if stem.startswith("geosite-") else "geoip"
+        stems[stem] = srs_dir / f"rule-set-{kind}" / f"{stem}.srs"
     for stem, path in sorted(stems.items()):
         checked += 1
         if not path.is_file():
@@ -334,7 +349,7 @@ def build_singbox_config(repo: Path, work_dir: Path,
                    if e.startswith("domain:")]
         fulls = [e[len("full:"):] for e in rule.get("domain", [])
                  if e.startswith("full:")]
-        geosites = [e[len("geosite:"):].split("@")[0] for e in rule.get("domain", [])
+        geosites = [e[len("geosite:"):] for e in rule.get("domain", [])
                     if e.startswith("geosite:")]
         geoips = [e[len("geoip:"):].split("@")[0] for e in rule.get("ip", [])
                   if e.startswith("geoip:")]
@@ -373,7 +388,7 @@ def build_singbox_config(repo: Path, work_dir: Path,
     for rule in dns.get("rules", []):
         dns_stems.update(rule.get("rule_set", []))
     needed = {f"geosite-{g}" for g in
-              [e[len("geosite:"):].split("@")[0] for r in rules for e in r.get("domain", [])
+              [e[len("geosite:"):] for r in rules for e in r.get("domain", [])
                if e.startswith("geosite:")]}
     needed |= {f"geoip-{g}" for g in
                [e[len("geoip:"):].split("@")[0] for r in rules for e in r.get("ip", [])
@@ -685,10 +700,10 @@ def main() -> int:
             if not needed.is_file():
                 raise ValueError(f"缺失 Geo 文件: {needed}（先下载上游 dat）")
 
-        geosite, geoip = collect_categories(repo)
+        geosite, geoip, variants = collect_categories(repo)
         print(f"收集到分类: geosite {sorted(geosite)}")
         print(f"收集到分类: geoip {sorted(geoip)}")
-        srs_paths = check_srs(repo, srs_dir, geosite, geoip)
+        srs_paths = check_srs(repo, srs_dir, geosite, geoip, variants)
         check_dat_assertions(asset_dir, srs_dir, geosite, geoip)
         strategies = load_template_strategies(repo)
 
