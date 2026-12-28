@@ -142,9 +142,11 @@ def collect_categories(repo: Path) -> tuple[set[str], set[str]]:
                 srs_stems.add(stem)
     for stem in srs_stems:
         if stem.startswith("geosite-"):
-            geosite.add(stem[len("geosite-"):])
+            # @属性变体（如 geosite-category-games-!cn@cn）的基底
+            # 才是 dat 分类名，与 add_domain_entry 同口径去后缀。
+            geosite.add(stem[len("geosite-"):].split("@")[0])
         elif stem.startswith("geoip-"):
-            geoip.add(stem[len("geoip-"):])
+            geoip.add(stem[len("geoip-"):].split("@")[0])
         else:
             raise ValueError(f"sing-box DNS rule_set 词干无法识别: {stem!r}")
 
