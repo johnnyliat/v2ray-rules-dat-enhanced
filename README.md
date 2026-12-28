@@ -8,18 +8,18 @@
 
 <p align="center">
   <strong>国内直连、境外代理、广告拦截，填好三个地址就能用。</strong><br>
-  为日常使用整理的 v2rayN 分流规则，支持 Xray 与 sing-box，提供三套路由预设，规则每日自动检查更新。
+  为日常使用整理的 v2rayN 分流规则，支持 Xray 与 sing-box，提供三套路由预设，规则每日自动检查更新；安卓 v2rayNG 也可复制导入同一套智能分流。
 </p>
 
 <p align="center">
-  <a href="#快速上手3-分钟配好">快速上手</a> · <a href="#为什么用这套规则">规则对比</a> · <a href="#三套路由预设">路由预设</a> · <a href="#按自己的习惯定制">Fork 定制</a>
+  <a href="#电脑版-v2rayn-快速上手3-分钟配好">快速上手</a> · <a href="#安卓版-v2rayng-使用方法智能分流">安卓 v2rayNG</a> · <a href="#为什么用这套规则">规则对比</a> · <a href="#三套路由预设">路由预设</a> · <a href="#按自己的习惯定制">Fork 定制</a>
 </p>
 
 ---
 
-## 快速上手（3 分钟配好）
+## 电脑版 v2rayN 快速上手（3 分钟配好）
 
-打开 **v2rayN → 设置 → 参数设置 → v2rayN 设置**，把下面三个地址填进对应的来源框：
+电脑版打开 **v2rayN → 设置 → 参数设置 → v2rayN 设置**，把下面三个地址填进对应的来源框（安卓手机看下方「安卓版 v2rayNG 使用方法（智能分流）」）：
 
 1. **Geo 文件来源**（Xray 用 `.dat`）：
    ```text
@@ -63,6 +63,48 @@
 
 > 使用前需安装 [v2rayN](https://github.com/2dust/v2rayN) 并准备可用的代理节点。本仓库提供规则，不提供客户端或节点。三个地址中的 `{0}`、`{1}` 原样复制即可。教程以当前 `Pro-v12` 模板和对应客户端界面为例；下载耗时取决于网络，未来模板或客户端更新后，以实际显示为准。切换「全局代理」时也使用 `AsIs`，见下方预设表。
 
+### 安卓版 v2rayNG 使用方法（智能分流）
+
+安卓 v2rayNG 也可以使用同一套智能分流规则，分流效果与电脑版一致。这里只放智能分流这一版：最常用，日常足够；全局代理、仅代理被墙在手机上很少用，放进来只会变乱。开始前确认 v2rayNG 已装好、节点能正常连接。
+
+> 说明：节点本身不通的话，会误以为是规则的问题，先确认节点能用再往下做。
+>
+> 这套规则是按 **Loyalsoldier/v2ray-rules-dat** 的分流数据（Geo 数据）编写的，v2rayNG 默认用的正是这份数据，不要改；改成别的仓库，数据里没有规则用到的分类，分流会出错。
+
+**按顺序完成 4 步：**
+
+1. **确认 Geo 来源并更新数据**
+   - 打开 v2rayNG，点左上角的 **☰**（三条横杠图标），在弹出的菜单里点 **资源文件**。
+   - 点页面最上面的 **Geo 文件来源（可选）**，确认选中的是 `Loyalsoldier/v2ray-rules-dat`：不是就点它选回来，是就点右下角 **取消** 关掉选择框。
+   - 点页面右上角的云朵图标更新 Geo 数据，更新成最近的日期即可。直连 GitHub 慢时先连上节点再更新。
+     > 说明：装了很久没更新过的话，数据太旧，规则里的新分类找不到，分流会出错。
+
+2. **复制导入规则**
+   - 复制下面代码块的整段内容到手机剪贴板（点代码块右上角的复制按钮整段复制，不要只选一部分）：
+     ```text
+     [{"outboundTag":"direct","enabled":true,"remarks":"bittorrent直连","protocol":["bittorrent"]},{"outboundTag":"block","enabled":true,"remarks":"广告拦截","domain":["geosite:category-ads-all"]},{"outboundTag":"direct","enabled":true,"remarks":"局域网域名直连","domain":["geosite:private"]},{"outboundTag":"direct","enabled":true,"remarks":"手动直连","domain":["domain:taobao.com","domain:linuxdo.org","domain:miuirom.org","geosite:ifast","domain:nxonearth.com","domain:bestcf.fxxk.dedyn.io","domain:chaipip.com","domain:lizhi.io","domain:longbridgehk.com","domain:chinaplay.store","domain:letitfly.me","domain:galaxymacau.com","domain:lebo.top","domain:client-download.steampowered.com","domain:client-update.steampowered.com","domain:dl.steam.ksyna.com","domain:st.dl.pinyuncloud.com","domain:steampipe.steamcontent.tnkjmec.com","domain:cdn.mileweb.cs.steampowered.com.8686c.com","domain:pdl.wow.battlenet.com.cn","domain:steamcdn-a.akamaihd.net"]},{"outboundTag":"direct","enabled":true,"remarks":"中国公共DNS直连","domain":["domain:alidns.com","domain:doh.pub","domain:dot.pub","domain:360.cn","domain:onedns.net"]},{"outboundTag":"direct","enabled":true,"remarks":"游戏下载与国内游戏直连","domain":["geosite:category-game-platforms-download","geosite:category-games-cn","geosite:category-games-!cn@cn"]},{"outboundTag":"direct","enabled":true,"remarks":"国内域名UDP443直连","port":"443","network":"udp","domain":["geosite:cn","geosite:tld-cn","geosite:apple-cn"]},{"outboundTag":"direct","enabled":true,"remarks":"局域网IP UDP443直连","port":"443","network":"udp","ip":["geoip:private"]},{"outboundTag":"block","enabled":true,"remarks":"境外UDP443拦截","port":"443","network":"udp"},{"outboundTag":"proxy","enabled":true,"remarks":"手动代理","domain":["domain:skk.moe","domain:ip.cn","geosite:meta","geosite:binance","domain:chatnode.nf.video","domain:nn.ci"]},{"outboundTag":"proxy","enabled":true,"remarks":"Google全部代理","domain":["geosite:google"]},{"outboundTag":"proxy","enabled":true,"remarks":"AI全部代理","domain":["geosite:category-ai-!cn"]},{"outboundTag":"proxy","enabled":true,"remarks":"国外游戏代理","domain":["geosite:category-games-!cn"]},{"outboundTag":"direct","enabled":true,"remarks":"国内域名直连","domain":["geosite:cn"]},{"outboundTag":"direct","enabled":true,"remarks":".cn域名直连","domain":["geosite:tld-cn"]},{"outboundTag":"direct","enabled":true,"remarks":"Apple中国节点直连","domain":["geosite:apple-cn"]},{"outboundTag":"proxy","enabled":true,"remarks":"境外域名代理","domain":["geosite:geolocation-!cn"]},{"outboundTag":"direct","enabled":true,"remarks":"局域网IP直连","ip":["geoip:private"]},{"outboundTag":"direct","enabled":true,"remarks":"中国公共DNS IP直连","ip":["223.5.5.5","223.6.6.6","2400:3200::1","2400:3200:baba::1","119.29.29.29","1.12.12.12","120.53.53.53","2402:4e00::","2402:4e00:1::","180.76.76.76","2400:da00::6666","114.114.114.114","114.114.115.115","114.114.114.119","114.114.115.119","114.114.114.110","114.114.115.110","180.184.1.1","180.184.2.2","101.226.4.6","218.30.118.6","123.125.81.6","140.207.198.6","1.2.4.8","210.2.4.8","52.80.66.66","117.50.22.22","2400:7fc0:849e:200::4","2404:c2c0:85d8:901::4","117.50.10.10","52.80.52.52","2400:7fc0:849e:200::8","2404:c2c0:85d8:901::8","117.50.60.30","52.80.60.30"]},{"outboundTag":"direct","enabled":true,"remarks":"国内IP直连（IPOnDemand：走到 IP 规则时才解析）","ip":["geoip:cn"]},{"outboundTag":"proxy","enabled":true,"remarks":"其余全部代理","port":"0-65535","network":"tcp,udp"}]
+     ```
+     > 说明：这段是智能分流规则的完整内容，导入会覆盖原有自定义规则。
+   - 点左上角的 **←** 返回主界面，再点左上角的 **☰**，在弹出的菜单里点 **路由设置**。
+   - 点页面右上角的 **⋮**（三个竖点图标），在弹出的菜单里点 **从剪贴板导入规则集**。规则列表第一条变成「bittorrent直连」、共 21 条即成功；列表没变说明没导入进去，重新复制整段再导入一次。
+
+3. **域名策略**
+   - 还在 **路由设置** 页面，点最上面的 **域名策略**，在弹出的选择框里点 `IPOnDemand`。
+     > 说明：没被规则名单收录的域名，靠它查解析出的 IP 判断国内外，国内 IP 直连；不选的话这类域名一律走代理。
+
+4. **DNS 并连接**
+   - 点左上角的 **←** 返回主界面，再点左上角的 **☰**，在弹出的菜单里点 **设置**。
+   - 找到 **启用本地 DNS**，把右边的开关打开。
+     > 说明：打开后国外域名和国内域名分别用下面两个 DNS 解析；不打开的话所有域名用同一个 DNS，国内域名可能解析到国外地址，分流会判断错。
+   - 继续往下滑动页面，找到 **远程 DNS** 和 **直连 DNS** 检查：默认一般是 `https://cloudflare-dns.com/dns-query` 和 `223.5.5.5`，是就不用改，不是建议点进去改成这两个；自己设置好确认没问题的也可以用自己的。
+     > 说明：远程用加密解析防污染，直连用国内 DNS 解析快、拿到的也是国内地址。
+   - 点左上角的 **←** 返回主界面，点选要用的节点，点右下角的连接按钮，显示「已连接」即完成。已经连着的，先点右下角断开再重新连接。
+     > 说明：不重新连接，新规则不生效。
+
+> 验证：点开 [分流测试](https://ip.skk.moe/split-tunnel)，国内网站显示家里宽带的 IP、国外网站显示节点的 IP，即分流成功。
+>
+> 规则大版本升级后，重新复制第 2 步整段导入一遍即可；分流数据在「资源文件」页面点右上角云朵图标更新。
+
 ## 为什么用这套规则？
 
 这套规则原本就是给我自己用的。平时不想在不同内核之间来回换规则，也希望国内网站尽量直连、Google 和境外 AI 服务统一走代理，游戏下载直连不烧流量、国外游戏商店登录走代理，遇到没收录的域名还能按 IP 再判断一次。于是保留 v2rayN 常用的局域网与国内 DNS 规则，在 Loyalsoldier Geo 数据的基础上，重新整理了路由顺序、手动规则和双内核数据。
@@ -81,7 +123,7 @@
 | **未知域名** | 不解析或直接落入兜底代理 | 域名未命中时按 DNS 设置经**代理 DoH** 解析，按 IP 再判：`geoip:cn` 直连，其余代理 |
 | **双内核支持** | 数据来源和内核支持取决于客户端配置 | 同时提供 `.dat`（Xray）和 `.srs`（sing-box），开 TUN 或切内核免换源 |
 
-> 附带提供「Pro-v12-全局代理」与「Pro-v12-仅代理被墙」两套预设，均已加上广告拦截。
+> 附带提供「Pro-v12-全局代理」与「Pro-v12-仅代理被墙」两套预设，均已加上广告拦截。安卓 v2rayNG 使用同一套智能分流，导入方法见上方小节。
 
 > QUIC 的实际处理以规则优先级为准，分类重叠时可能存在例外。远程 DoH 需要客户端 DNS 配置正确；导入路由不会自动修改 DNS。
 
@@ -147,7 +189,7 @@ flowchart LR
 ## 更新规则
 
 - **Geo 数据（`.dat` / `.srs`）**：仓库每日北京时间 09:07 计划检查上游，有变化才更新产物。客户端按照前面设置的 24 小时间隔更新，也可以通过「帮助 → 检查更新」手动更新。
-- **路由模板**：手动规则或模板更新后，需要重新「一键导入规则集」，并切换到最新的路由预设。Geo 自动更新不会自动重导模板。
+- **路由模板**：手动规则或模板更新后，电脑版需要重新「一键导入规则集」并切换到最新的路由预设，安卓 v2rayNG 重新复制智能分流整段导入一遍。Geo 自动更新不会自动重导模板。
 
 如果更新失败，先检查 GitHub 访问和代理节点，再查看 [每日构建](https://github.com/johnnyliat/v2ray-rules-dat-enhanced/actions/workflows/build.yml) 状态。不必删除已经可用的规则。
 
@@ -172,7 +214,7 @@ Fork 后记得把模板生成器、验证脚本、工作流中的固定仓库地
 - 节点不可用：已知直连域名通常不依赖代理，但未知域名可能因为远程 DoH 无法访问而解析失败。
 - 个别应用异常：检查广告拦截、QUIC 与客户端接管范围；浏览器或 App 自带 DoH 可能不受当前分流控制。
 - sing-box TUN（旧版 TUN 保护）兼容：v2rayN 翻译 sing-box 配置时，带域名名单的拦截规则会被转成 DNS 拦截并丢掉 UDP/端口条件，所以本仓库只在广告与手动拦截使用域名拦截；Fork 定制 `custom-block.txt` 时只放纯域名，不要写带端口或协议的拦截规则。
-- 安卓 v2rayNG：可在 Geo 文件设置里填本仓库的 `.dat` 下载地址使用同一份数据；路由预设为客户端内置，无法导入本仓库模板，需要时按预设表手动添加规则。
+- 安卓 v2rayNG：可以复制导入智能分流规则，步骤见上方「安卓版 v2rayNG 使用方法（智能分流）」。
 
 问题反馈欢迎提交 [Issues](https://github.com/johnnyliat/v2ray-rules-dat-enhanced/issues)，附客户端版本、内核、路由预设、问题域名及脱敏日志即可。
 
@@ -214,7 +256,7 @@ flowchart LR
 
 ## 相关项目与致谢
 
-手机上使用 Shadowrocket 的朋友，可以看看配套的 [Shadowrocket 懒人配置 · DNS 国内外分流](https://github.com/johnnyliat/shadowrocket-lazy-dns-split)，也是按相近的日常使用需求维护的规则。
+苹果手机上使用 Shadowrocket 的朋友，可以看看配套的 [Shadowrocket 懒人配置 · DNS 国内外分流](https://github.com/johnnyliat/shadowrocket-lazy-dns-split)，也是按相近的日常使用需求维护的规则。
 
 <details>
 <summary>上游数据来源与许可证</summary>
