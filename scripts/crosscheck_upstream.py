@@ -116,14 +116,16 @@ def parse_geosite(path: Path) -> dict[str, list[tuple[int, str]]]:
             if f2 == 1:
                 code = v2.decode("utf-8")
             elif f2 == 2:
-                dtype = None
+                # type 缺省即 Plain(0)：proto3 省略默认值，
+                # 上游新增 keyword 条目就是这种写法。
+                dtype = 0
                 dval = None
                 for f3, _w3, v3 in iter_fields(v2):
                     if f3 == 1:
                         dtype = v3
                     elif f3 == 2:
                         dval = v3.decode("utf-8")
-                if dtype is None or dval is None:
+                if dval is None:
                     raise ValueError("geosite.dat 里有缺字段的 Domain 条目")
                 domains.append((dtype, dval.lower()))
         if code is None:
