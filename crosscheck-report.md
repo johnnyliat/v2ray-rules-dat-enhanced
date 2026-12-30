@@ -1,6 +1,6 @@
 # 上游交叉验证报告
 
-生成时间：2026-12-29 12:52 UTC；geosite.dat SHA256：`ec84273c9e8512618f0d0afd3b582034b35748b64d903990ba48eb7e9af694dd`。
+生成时间：2026-12-30 07:48 UTC；geosite.dat SHA256：`24de91c4c32051e2f8425a6596b3575374b3afe5a1fd22379d394451d78c977e`。
 来源版本：v2fly-geolocation-cn=f7a4fa5da147bc20b22acc246d5c96f7f34d1dbe felixonmars-accelerated-domains=cec9ce1eb38bc8feced1282cf494a82e4e8b1e5f acl4ssr-chinadomain=9b129320b0adcafac15ac844e8991aebdeb0b54a
 三张外部国内域名表对照 Loyalsoldier `geosite:cn` / `tld-cn`：
 在外部表里、但上游没覆盖的叫缺口。**缺口只报告、不自动采纳**，
@@ -10,12 +10,12 @@
 
 | 来源 | 解析域名数 | 缺口数 |
 |---|---:|---:|
-| v2fly-geolocation-cn | 1765 | 26 |
+| v2fly-geolocation-cn | 1765 | 23 |
 | felixonmars-accelerated-domains | 107611 | 39 |
 | acl4ssr-chinadomain | 617 | 86 |
 
-三表合计缺口（去重）：**150** 个。
-按出现在几张表里分：0 个在三张表里都有，1 个在两张表里，149 个只在一张表里。
+三表合计缺口（去重）：**147** 个。
+按出现在几张表里分：0 个在三张表里都有，1 个在两张表里，146 个只在一张表里。
 
 ## 来源版本
 
@@ -45,11 +45,9 @@ API 查询与文件下载之间若上游刚好有新提交，记录的 SHA 可�
 | biquge.com | 1 | acl4ssr-chinadomain |
 | busytrade.com | 1 | felixonmars-accelerated-domains |
 | bvmlt.top | 1 | v2fly-geolocation-cn |
-| cddyjy.com | 1 | v2fly-geolocation-cn |
 | cdnjsp.wang | 1 | felixonmars-accelerated-domains |
 | cdut.top | 1 | v2fly-geolocation-cn |
 | cfeng.wang | 1 | felixonmars-accelerated-domains |
-| cgsan.com | 1 | v2fly-geolocation-cn |
 | chaipip.com | 1 | acl4ssr-chinadomain |
 | chinaplay.store | 1 | acl4ssr-chinadomain |
 | cloudxns.net | 1 | acl4ssr-chinadomain |
@@ -83,6 +81,8 @@ API 查询与文件下载之间若上游刚好有新提交，记录的 SHA 可�
 | itiger.com | 1 | felixonmars-accelerated-domains |
 | ixdzs.com | 1 | acl4ssr-chinadomain |
 | jingqu.wang | 1 | felixonmars-accelerated-domains |
+| koyso.com | 1 | acl4ssr-chinadomain |
+| lancdns.com | 1 | acl4ssr-chinadomain |
 
 ## 手动规则覆盖检查
 
