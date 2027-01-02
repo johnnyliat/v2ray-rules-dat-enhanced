@@ -1,0 +1,54 @@
+{
+  "built_at_utc": "2027-01-02T07:41:52Z",
+  "source_hash": {
+    "geoip_dat": "3886f20a9b8bc0f3e0eddac56b400f6d2a8ea1b31a2537d59e9872ae7826070d",
+    "geosite_dat": "6f3a7d722ac6f4f4b61acc68184cde8c098566f9c9928f20dfd4e36414f4ab33"
+  },
+  "geoip_sha256": "3886f20a9b8bc0f3e0eddac56b400f6d2a8ea1b31a2537d59e9872ae7826070d",
+  "geosite_sha256": "6f3a7d722ac6f4f4b61acc68184cde8c098566f9c9928f20dfd4e36414f4ab33",
+  "build_hash": "c4a780c347bcf74b9f7ed030e068758647b8463a8c716f0f650d2032a8ba431e",
+  "repo_commit": "0246a50536512a2d20b30b233a1c9e849f9416a7",
+  "upstream_tag": "202701012203",
+  "geodat2srs_ref": "368e4b324bb4b8c90da93d1b8429bd0af337dfda",
+  "xray_version": "26.11.9",
+  "singbox_version": "1.14.8",
+  "srs_geoip_count": 261,
+  "srs_geosite_count": 2060,
+  "srs_total_count": 2321,
+  "crosscheck_gaps": 147,
+  "source_versions": {
+    "v2fly-geolocation-cn": "a54b319844636541ebe75d7b0d35cf390cd631a6",
+    "felixonmars-accelerated-domains": "1353593db277f38fc4fad54ead95b9671183c342",
+    "acl4ssr-chinadomain": "9b129320b0adcafac15ac844e8991aebdeb0b54a"
+  },
+  "category_counts": {
+    "geoip": {
+      "cn": 5407,
+      "facebook": 124,
+      "fastly": 95,
+      "google": 6733,
+      "netflix": 122,
+      "private": 28,
+      "telegram": 12,
+      "twitter": 20
+    },
+    "geosite": {
+      "apple-cn": 165,
+      "binance": 46,
+      "category-ads-all": 223275,
+      "category-ai-!cn": 258,
+      "category-game-platforms-download": 491,
+      "category-games-!cn": 909,
+      "category-games-cn": 315,
+      "cn": 108656,
+      "geolocation-!cn": 27259,
+      "gfw": 4515,
+      "google": 988,
+      "greatfire": 12,
+      "ifast": 14,
+      "meta": 556,
+      "private": 133,
+      "tld-cn": 48
+    }
+  }
+}
